@@ -1,37 +1,116 @@
-import { useRef } from "react";
-import { theme } from "../../theme.ts";
-import NumberWithSlider from "../ui/NumberWithSlider.tsx";
+import type { ImageAdjustments } from "../../slicer/types.ts";
+import { IMAGE_ADJUSTMENT_CONFIG as config } from "../../slicer/imageAdjustmentConfig.ts";
 import PanelSection from "../ui/PanelSection.tsx";
+import { DualValueControlRow } from "../ui/ValueControlRows.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
 
-export default function ImageControls({ slicer }: SlicerControlsProps) {
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
+type ImageControlsProps = SlicerControlsProps & {
+  selectedControlId: string;
+  onSelectedControlChange: (controlId: string) => void;
+};
 
+type PairDefinition = {
+  id: string;
+  label: string;
+  first: {
+    key: keyof ImageAdjustments;
+    label: string;
+    min: number;
+    max: number;
+    neutral: number;
+    step: number;
+  };
+  second: {
+    key: keyof ImageAdjustments;
+    label: string;
+    min: number;
+    max: number;
+    neutral: number;
+    step: number;
+  };
+};
+
+const PAIRS: readonly PairDefinition[] = [
+  {
+    id: "levels",
+    label: "Black · White",
+    first: { key: "levelsBlack", label: "Black", min: config.levels.blackMin, max: config.levels.blackMax, neutral: config.levels.neutralBlack, step: config.levels.step },
+    second: { key: "levelsWhite", label: "White", min: config.levels.whiteMin, max: config.levels.whiteMax, neutral: config.levels.neutralWhite, step: config.levels.step },
+  },
+  {
+    id: "curves",
+    label: "Input · Output",
+    first: { key: "curveInput", label: "Input", min: config.curve.min, max: config.curve.max, neutral: config.curve.neutralInput, step: config.curve.step },
+    second: { key: "curveOutput", label: "Output", min: config.curve.min, max: config.curve.max, neutral: config.curve.neutralOutput, step: config.curve.step },
+  },
+  {
+    id: "brightness-contrast",
+    label: "Exposure · Contrast",
+    first: { key: "exposure", label: "Exposure", ...config.exposure },
+    second: { key: "contrast", label: "Contrast", ...config.contrast },
+  },
+  {
+    id: "light-balance",
+    label: "Shadows · Highlights",
+    first: { key: "shadows", label: "Shadows", ...config.shadows },
+    second: { key: "highlights", label: "Highlights", ...config.highlights },
+  },
+  {
+    id: "color-balance",
+    label: "Saturation · Vibrance",
+    first: { key: "saturation", label: "Saturation", ...config.saturation },
+    second: { key: "vibrance", label: "Vibrance", ...config.vibrance },
+  },
+  {
+    id: "perspective",
+    label: "Tilt X · Tilt Y",
+    first: { key: "tiltX", label: "Tilt X", ...config.tilt },
+    second: { key: "tiltY", label: "Tilt Y", ...config.tilt },
+  },
+] as const;
+
+export default function ImageControls({
+  slicer,
+  selectedControlId,
+  onSelectedControlChange,
+}: ImageControlsProps) {
   return (
     <PanelSection title="Image Controls">
-      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
-        <button
-          type="button"
-          onClick={() => imageInputRef.current?.click()}
-          style={{ border: `1px solid ${theme.control.buttonBorder}`, borderRadius: "6px", padding: "5px 9px", background: `linear-gradient(to bottom, ${theme.control.buttonPrimaryTop} 0%, ${theme.control.buttonPrimary} 45%, ${theme.control.buttonPrimaryBottom} 100%)`, color: theme.control.buttonText, fontWeight: 700, boxShadow: theme.control.buttonInsetHighlight, cursor: "pointer" }}
-        >
-          Choose File
-        </button>
-        <span
-          title={slicer.imageUrl ? slicer.imageFileName : "No file chosen"}
-          style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: slicer.imageUrl ? theme.panel.text : theme.panel.mutedText, fontSize: "13px" }}
-        >
-          {slicer.imageUrl ? slicer.imageFileName : "No file chosen"}
-        </span>
-        <input ref={imageInputRef} type="file" accept="image/*" onChange={slicer.handleFileUpload} style={{ display: "none" }} />
+      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "6px", boxSizing: "border-box" }}>
+        {PAIRS.map((pair) => {
+          const selected = selectedControlId === pair.id;
+          const disabled = !slicer.imageUrl;
+          return (
+            <DualValueControlRow
+              key={pair.id}
+              label={pair.label}
+              selected={selected}
+              disabled={disabled}
+              onSelect={() => onSelectedControlChange(pair.id)}
+              first={{
+                kind: "numeric",
+                label: pair.first.label,
+                value: slicer.imageAdjustments[pair.first.key],
+                neutral: pair.first.neutral,
+                min: pair.first.min,
+                max: pair.first.max,
+                step: pair.first.step,
+                onChange: (value) => slicer.updateImageAdjustment(pair.first.key, value),
+              }}
+              second={{
+                kind: "numeric",
+                label: pair.second.label,
+                value: slicer.imageAdjustments[pair.second.key],
+                neutral: pair.second.neutral,
+                min: pair.second.min,
+                max: pair.second.max,
+                step: pair.second.step,
+                onChange: (value) => slicer.updateImageAdjustment(pair.second.key, value),
+              }}
+            />
+          );
+        })}
       </div>
-      <NumberWithSlider label="Bright" value={slicer.imageAdjustments.brightness} min={0} max={200} defaultValue={100} stepInput={1} stepSlider={1} onChange={(value) => slicer.updateImageAdjustment("brightness", value)} />
-      <NumberWithSlider label="Contrast" value={slicer.imageAdjustments.contrast} min={0} max={200} defaultValue={100} stepInput={1} stepSlider={1} onChange={(value) => slicer.updateImageAdjustment("contrast", value)} />
-      <NumberWithSlider label="Saturation" value={slicer.imageAdjustments.saturation} min={0} max={200} defaultValue={100} stepInput={1} stepSlider={1} onChange={(value) => slicer.updateImageAdjustment("saturation", value)} />
-      <NumberWithSlider label="Gamma" value={slicer.imageAdjustments.gamma} min={0.2} max={3} defaultValue={1} stepInput={0.1} stepSlider={0.1} onChange={(value) => slicer.updateImageAdjustment("gamma", value)} />
-      <NumberWithSlider label="Zoom" value={slicer.imageZoom} defaultValue={100} min={100} max={200} stepInput={0.1} stepSlider={0.1} onChange={slicer.setImageZoom} />
-      <NumberWithSlider label="Offset X" value={slicer.imageOffsetX} defaultValue={0} min={-100} max={100} stepInput={0.1} stepSlider={0.1} onChange={slicer.setImageOffsetX} />
-      <NumberWithSlider label="Offset Y" value={slicer.imageOffsetY} defaultValue={0} min={-100} max={100} stepInput={0.1} stepSlider={0.1} onChange={slicer.setImageOffsetY} />
     </PanelSection>
   );
 }

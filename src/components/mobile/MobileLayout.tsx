@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { useSlicerState } from "../../hooks/useSlicerState.ts";
 import type { GridSize } from "../../slicer/types.ts";
+import { IMAGE_ADJUSTMENT_CONFIG as imageConfig } from "../../slicer/imageAdjustmentConfig.ts";
 import { DEFAULT_GRID_SIZE_IN, DEFAULT_HEIGHT_IN, DEFAULT_WIDTH_IN } from "../../slicer/defaults.ts";
 import { theme } from "../../theme.ts";
 import PreviewPanel from "../PreviewPanel.tsx";
@@ -43,11 +44,11 @@ export default function MobileLayout({ slicer }: Props) {
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "12px" }}>{slicer.imageUrl ? slicer.imageFileName : "No image selected"}</span>
         <input ref={imageInputRef} type="file" accept="image/*" onChange={slicer.handleFileUpload} style={{ display: "none" }} />
       </div>}
-      {show("brightness") && <MobileSliderControl pane="Image" id="brightness" label="Brightness" value={slicer.imageAdjustments.brightness} min={0} max={200} step={1} defaultValue={100} onChange={(v) => slicer.updateImageAdjustment("brightness", v)} focused={isFocused("brightness")} onFocus={focus} />}
-      {show("contrast") && <MobileSliderControl pane="Image" id="contrast" label="Contrast" value={slicer.imageAdjustments.contrast} min={0} max={200} step={1} defaultValue={100} onChange={(v) => slicer.updateImageAdjustment("contrast", v)} focused={isFocused("contrast")} onFocus={focus} />}
-      {show("saturation") && <MobileSliderControl pane="Image" id="saturation" label="Saturation" value={slicer.imageAdjustments.saturation} min={0} max={200} step={1} defaultValue={100} onChange={(v) => slicer.updateImageAdjustment("saturation", v)} focused={isFocused("saturation")} onFocus={focus} />}
-      {show("gamma") && <MobileSliderControl pane="Image" id="gamma" label="Gamma" value={slicer.imageAdjustments.gamma} min={0.2} max={3} step={0.1} defaultValue={1} onChange={(v) => slicer.updateImageAdjustment("gamma", v)} focused={isFocused("gamma")} onFocus={focus} />}
-      {show("zoom") && <MobileSliderControl pane="Image" id="zoom" label="Zoom" value={slicer.imageZoom} min={100} max={200} step={0.1} defaultValue={100} onChange={slicer.setImageZoom} focused={isFocused("zoom")} onFocus={focus} />}
+      {show("brightness") && <MobileSliderControl pane="Image" id="brightness" label="Brightness" value={slicer.imageAdjustments.brightness} min={imageConfig.brightness.min} max={imageConfig.brightness.max} step={imageConfig.brightness.step} defaultValue={imageConfig.brightness.neutral} onChange={(v) => slicer.updateImageAdjustment("brightness", v)} focused={isFocused("brightness")} onFocus={focus} />}
+      {show("contrast") && <MobileSliderControl pane="Image" id="contrast" label="Contrast" value={slicer.imageAdjustments.contrast} min={imageConfig.contrast.min} max={imageConfig.contrast.max} step={imageConfig.contrast.step} defaultValue={imageConfig.contrast.neutral} onChange={(v) => slicer.updateImageAdjustment("contrast", v)} focused={isFocused("contrast")} onFocus={focus} />}
+      {show("saturation") && <MobileSliderControl pane="Image" id="saturation" label="Saturation" value={slicer.imageAdjustments.saturation} min={imageConfig.saturation.min} max={imageConfig.saturation.max} step={imageConfig.saturation.step} defaultValue={imageConfig.saturation.neutral} onChange={(v) => slicer.updateImageAdjustment("saturation", v)} focused={isFocused("saturation")} onFocus={focus} />}
+      {show("gamma") && <MobileSliderControl pane="Image" id="gamma" label="Gamma" value={slicer.imageAdjustments.gamma} min={imageConfig.gamma.min} max={imageConfig.gamma.max} step={imageConfig.gamma.step} defaultValue={imageConfig.gamma.neutral} onChange={(v) => slicer.updateImageAdjustment("gamma", v)} focused={isFocused("gamma")} onFocus={focus} />}
+      {show("zoom") && <MobileSliderControl pane="Image" id="zoom" label="Zoom" value={slicer.imageZoom} min={imageConfig.zoom.min} max={imageConfig.zoom.max} step={imageConfig.zoom.step} defaultValue={imageConfig.zoom.neutral} onChange={slicer.setImageZoom} focused={isFocused("zoom")} onFocus={focus} />}
       {show("image-x") && <MobileSliderControl pane="Image" id="image-x" label="Offset X" value={slicer.imageOffsetX} min={-100} max={100} step={0.1} defaultValue={0} onChange={slicer.setImageOffsetX} focused={isFocused("image-x")} onFocus={focus} />}
       {show("image-y") && <MobileSliderControl pane="Image" id="image-y" label="Offset Y" value={slicer.imageOffsetY} min={-100} max={100} step={0.1} defaultValue={0} onChange={slicer.setImageOffsetY} focused={isFocused("image-y")} onFocus={focus} />}
     </div>;

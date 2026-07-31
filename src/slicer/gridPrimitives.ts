@@ -4,7 +4,11 @@ import {
   getLatticeIndexBounds,
   latticeToPaper,
 } from "./latticeMath.ts";
-import { getDashedEdgeSegments } from "./dashMath.ts";
+import { getPatternedEdgeSegments } from "./dashMath.ts";
+import {
+  DEFAULT_DASH_PATTERN_ID,
+  GRID_LINE_PATTERN_CONFIG,
+} from "./gridLinePatternConfig.ts";
 
 export type GridLineSegment = {
   x1: number;
@@ -87,7 +91,6 @@ export function buildGridPrimitives({
   gridSizeIn,
   gridPhaseX = 0,
   gridPhaseY = 0,
-  dashCount = 4,
 }: BuildGridPrimitiveArgs): GridPrimitives {
   const pageRect: Rect = {
     x: 0,
@@ -204,7 +207,20 @@ export function buildGridPrimitives({
     }
   }
 
-  if (gridMode === "dash") {
+  if (
+    gridMode === "dash" ||
+    gridMode === "dash16" ||
+    gridMode === "dash12" ||
+    gridMode === "dash4"
+  ) {
+    const patternId =
+      gridMode === "dash16"
+        ? "dash16"
+        : gridMode === "dash12"
+          ? "dash12"
+          : gridMode === "dash4"
+            ? "dash4"
+            : DEFAULT_DASH_PATTERN_ID;
     for (let i = bounds.iStart; i <= bounds.iEnd; i += 1) {
       for (let j = bounds.jStart; j <= bounds.jEnd; j += 1) {
         const p = latticeToPaper(i, j, basis);
@@ -212,11 +228,19 @@ export function buildGridPrimitives({
         const pV = latticeToPaper(i, j + 1, basis);
 
         if (doesSegmentIntersectRect(p, pU, pageRect)) {
-          lineSegments.push(...getDashedEdgeSegments(p, pU, dashCount));
+          lineSegments.push(...getPatternedEdgeSegments(
+            p,
+            pU,
+            GRID_LINE_PATTERN_CONFIG[patternId],
+          ));
         }
 
         if (doesSegmentIntersectRect(p, pV, pageRect)) {
-          lineSegments.push(...getDashedEdgeSegments(p, pV, dashCount));
+          lineSegments.push(...getPatternedEdgeSegments(
+            p,
+            pV,
+            GRID_LINE_PATTERN_CONFIG[patternId],
+          ));
         }
       }
     }

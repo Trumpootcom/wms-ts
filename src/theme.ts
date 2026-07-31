@@ -28,7 +28,7 @@ export const theme = {
     placeholderEnd: "hsl(42 0% 0% / 4%)",
   },
   control: {
-    border: "hsl(42 12% 64%)",
+    border: "hsl(42 12% 33%)",
     selectedBorder: "hsl(42 91% 40%)",
     selectedBackground: "hsl(42 66% 75%)",
     background: "hsl(42 14% 96%)",

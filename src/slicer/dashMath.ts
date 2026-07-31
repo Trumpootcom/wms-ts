@@ -83,3 +83,43 @@ export function getDashedEdgeSegments(
 
   return segments;
 }
+
+export function getPatternedEdgeSegments(
+  start: Point,
+  end: Point,
+  pattern: readonly number[],
+): LineSegment[] {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy);
+  const patternTotal = pattern.reduce((sum, value) => sum + value, 0);
+  if (
+    !Number.isFinite(length) ||
+    length <= 0 ||
+    pattern.length === 0 ||
+    patternTotal <= 0
+  ) {
+    return [];
+  }
+
+  const ux = dx / length;
+  const uy = dy / length;
+  const scale = length / patternTotal;
+  const segments: LineSegment[] = [];
+  let cursor = 0;
+
+  pattern.forEach((units, index) => {
+    const segmentLength = Math.max(0, units) * scale;
+    if (index % 2 === 0 && segmentLength > 0) {
+      segments.push({
+        x1: start.x + ux * cursor,
+        y1: start.y + uy * cursor,
+        x2: start.x + ux * (cursor + segmentLength),
+        y2: start.y + uy * (cursor + segmentLength),
+      });
+    }
+    cursor += segmentLength;
+  });
+
+  return segments;
+}

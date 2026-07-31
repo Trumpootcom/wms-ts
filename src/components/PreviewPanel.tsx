@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent, WheelEvent } from "react";
 import type {
   GridColor,
@@ -10,8 +10,9 @@ import type {
   SliceSize,
 } from "../slicer/types.ts";
 import { buildImageViewRect } from "../slicer/imageView.ts";
+import { drawAdjustedSliceToCanvas } from "../slicer/imageAdjustments.ts";
+import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
 import { getTileConfig } from "../slicer/math.ts";
-import { getGridBasis, invert2x2 } from "../slicer/latticeMath.ts";
 import { theme } from "../theme.ts";
 import SvgGridLayer from "./ui/SvgGridLayer";
 import PanelSection from "./ui/PanelSection.tsx";
@@ -118,10 +119,31 @@ function PreviewPanel({
   const dragStartRef = useRef<DragStart | null>(null);
   const activePointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchStartRef = useRef<PinchStart | null>(null);
+  const adjustedPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [loadedSource, setLoadedSource] = useState<{
+    sourceUrl: string;
+    image: HTMLImageElement;
+  } | null>(null);
   const [touchMode, setTouchMode] = useState<"image" | "grid">(
     touchInteractionMode,
   );
   const [previewStage, setPreviewStage] = useState({ width: 1, height: 1 });
+
+  useEffect(() => {
+    if (!imageUrl) return;
+
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (!cancelled) setLoadedSource({ sourceUrl: imageUrl, image });
+    };
+    image.src = imageUrl;
+
+    return () => {
+      cancelled = true;
+      image.onload = null;
+    };
+  }, [imageUrl]);
 
   useLayoutEffect(() => {
     const node = previewMeasureRef.current;
@@ -166,12 +188,6 @@ function PreviewPanel({
       : "rgba(239, 68, 68, 0.95)";
   const tileConfig = getTileConfig(sliceSize, sliceOrientation);
 
-  const imageFilter = `
-    brightness(${imageAdjustments.brightness}%)
-    contrast(${imageAdjustments.contrast}%)
-    saturate(${imageAdjustments.saturation}%)
-  `;
-
   const stageAspect = printedWidthIn / printedHeightIn;
 
   const stageWidth = Math.max(previewStage.width, 1);
@@ -193,7 +209,6 @@ function PreviewPanel({
     height: "100%",
     objectFit: "fill",
     display: "block",
-    filter: imageFilter,
   };
   let imagePanScaleX = 0;
   let imagePanScaleY = 0;
@@ -227,11 +242,54 @@ function PreviewPanel({
       width: `${sourcePixelWidth * scaleX}px`,
       height: `${sourcePixelHeight * scaleY}px`,
       display: "block",
-      filter: imageFilter,
       maxWidth: "none",
       maxHeight: "none",
     };
   }
+
+  useEffect(() => {
+    const canvas = adjustedPreviewCanvasRef.current;
+    if (!canvas || !imageUrl || loadedSource?.sourceUrl !== imageUrl) return;
+
+    const timer = window.setTimeout(() => {
+      const sourceImage = loadedSource.image;
+      const desiredMaxDimension = Math.min(
+        1280,
+        Math.max(
+          480,
+          Math.max(frameWidthPx, frameHeightPx) *
+            Math.min(window.devicePixelRatio, 2) *
+            (imageZoom / 100),
+        ),
+      );
+      const scale = Math.min(
+        1,
+        desiredMaxDimension /
+          Math.max(sourceImage.naturalWidth, sourceImage.naturalHeight),
+      );
+
+      drawAdjustedSliceToCanvas({
+        canvas,
+        image: sourceImage,
+        sourceX: 0,
+        sourceY: 0,
+        sourceWidth: sourceImage.naturalWidth,
+        sourceHeight: sourceImage.naturalHeight,
+        destWidth: Math.max(1, sourceImage.naturalWidth * scale),
+        destHeight: Math.max(1, sourceImage.naturalHeight * scale),
+        adjustments: imageAdjustments,
+      });
+    }, 16);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    frameHeightPx,
+    frameWidthPx,
+    imageAdjustments,
+    imageUrl,
+    imageZoom,
+    loadedSource,
+  ]);
 
   function handlePreviewWheel(e: WheelEvent<HTMLDivElement>) {
     e.preventDefault();
@@ -244,9 +302,15 @@ function PreviewPanel({
 
     if (!imageUrl) return;
 
-    const zoomStepSize = e.shiftKey ? 5 : 1;
+    const zoomStepSize = e.shiftKey
+      ? IMAGE_ADJUSTMENT_CONFIG.zoom.fastWheelStep
+      : IMAGE_ADJUSTMENT_CONFIG.zoom.wheelStep;
     const zoomStep = e.deltaY < 0 ? zoomStepSize : -zoomStepSize;
-    setImageZoom(clamp(imageZoom + zoomStep, 100, 200));
+    setImageZoom(clamp(
+      imageZoom + zoomStep,
+      IMAGE_ADJUSTMENT_CONFIG.zoom.min,
+      IMAGE_ADJUSTMENT_CONFIG.zoom.max,
+    ));
   }
 
   function handleImagePointerDown(e: PointerEvent<HTMLDivElement>) {
@@ -300,7 +364,11 @@ function PreviewPanel({
             100) as GridSize,
         );
       } else if (imageUrl) {
-        setImageZoom(clamp(Math.round(pinchStart.imageZoom * scale * 10) / 10, 100, 200));
+        setImageZoom(clamp(
+          Math.round(pinchStart.imageZoom * scale * 10) / 10,
+          IMAGE_ADJUSTMENT_CONFIG.zoom.min,
+          IMAGE_ADJUSTMENT_CONFIG.zoom.max,
+        ));
       }
       return;
     }
@@ -315,31 +383,16 @@ function PreviewPanel({
     if (dragStart.mode === "grid") {
       const deltaPaperX = (deltaX / frameWidthPx) * printedWidthIn;
       const deltaPaperY = (deltaY / frameHeightPx) * printedHeightIn;
-      const basis = getGridBasis(
-        printedWidthIn,
-        printedHeightIn,
-        gridPerspectiveAngle,
-        gridRotation,
-        gridSizeIn,
-        dragStart.gridPhaseX,
-        dragStart.gridPhaseY,
-      );
-      const inverse = invert2x2(basis.u.x, basis.u.y, basis.v.x, basis.v.y);
-
       setGridPhaseX(
         clamp(
-          dragStart.gridPhaseX +
-            inverse.a11 * deltaPaperX +
-            inverse.a12 * deltaPaperY,
+          dragStart.gridPhaseX + deltaPaperX / gridSizeIn,
           -1,
           1,
         ),
       );
       setGridPhaseY(
         clamp(
-          dragStart.gridPhaseY +
-            inverse.a21 * deltaPaperX +
-            inverse.a22 * deltaPaperY,
+          dragStart.gridPhaseY + deltaPaperY / gridSizeIn,
           -1,
           1,
         ),
@@ -515,9 +568,10 @@ function PreviewPanel({
                   overflow: "hidden",
                 }}
               >
-                <img
-                  src={imageUrl}
-                  alt="Uploaded map preview"
+                <canvas
+                  ref={adjustedPreviewCanvasRef}
+                  role="img"
+                  aria-label="Uploaded map preview"
                   style={previewImageStyle}
                 />
 

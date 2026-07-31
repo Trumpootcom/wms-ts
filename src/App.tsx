@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ControlPanel from "./components/ControlPanel.tsx";
 import PreviewPanel from "./components/PreviewPanel.tsx";
-import PreviewInfoRow from "./components/PreviewInfoRow.tsx";
+import BottomControlDeck from "./components/BottomControlDeck.tsx";
 import { useSlicerState } from "./hooks/useSlicerState.ts";
 import titlebarLeft from "./assets/trumpoot_titlebar_a.png";
 import titlebarFill from "./assets/trumpoot_titlebar_b.png";
@@ -16,6 +16,7 @@ const titlebarLeftWidthPx = titlebarHeightPx * titlebarLeftAspectRatio;
 
 function App() {
   const slicer = useSlicerState();
+  const [selectedImageControlId, setSelectedImageControlId] = useState("levels");
   const isMobile = useIsMobile();
   const [isSplashOpen, setIsSplashOpen] = useState(true);
 
@@ -274,12 +275,10 @@ function App() {
           boxSizing: "border-box",
         }}
       >
-        <ControlPanel slicer={slicer} />
-
         <div
           style={{
             display: "grid",
-            gridTemplateRows: "minmax(0, 1fr) 240px",
+            gridTemplateRows: "minmax(0, 1fr) 369px",
             gap: "8px",
             minHeight: 0,
             minWidth: 0,
@@ -287,56 +286,73 @@ function App() {
             overflow: "hidden",
           }}
         >
-          <PreviewPanel
-            imageUrl={slicer.imageUrl}
-            printedWidthIn={slicer.printedWidthIn}
-            printedHeightIn={slicer.printedHeightIn}
-            gridMode={slicer.gridMode}
-            gridPerspectiveAngle={slicer.gridPerspectiveAngle}
-            gridRotation={slicer.gridRotation}
-            gridColor={slicer.gridColor}
-            gridSizeIn={slicer.gridSizeIn}
-            gridPhaseX={slicer.gridPhaseX}
-            gridPhaseY={slicer.gridPhaseY}
-            gridLineThickness={slicer.gridLineThickness}
-            sliceSize={slicer.sliceSize}
-            sliceOrientation={slicer.sliceOrientation}
-            sliceEstimate={slicer.sliceEstimate}
-            sourceSizeReport={slicer.sourceSizeReport}
-            sourcePixelWidth={slicer.sourcePixelWidth}
-            sourcePixelHeight={slicer.sourcePixelHeight}
-            exportDpi={slicer.exportDpi}
-            imageAdjustments={slicer.imageAdjustments}
+          <ControlPanel
+            slicer={slicer}
+            selectedImageControlId={selectedImageControlId}
+            onSelectedImageControlChange={setSelectedImageControlId}
+          />
+          <BottomControlDeck
+            touchPadOnly
+            selectedControlId={selectedImageControlId}
+            onSelectedControlChange={setSelectedImageControlId}
+            hasImage={Boolean(slicer.imageUrl)}
             imageZoom={slicer.imageZoom}
             imageOffsetX={slicer.imageOffsetX}
             imageOffsetY={slicer.imageOffsetY}
             setImageZoom={slicer.setImageZoom}
             setImageOffsetX={slicer.setImageOffsetX}
             setImageOffsetY={slicer.setImageOffsetY}
-            setGridSizeIn={slicer.setGridSizeIn}
-            setGridPhaseX={slicer.setGridPhaseX}
-            setGridPhaseY={slicer.setGridPhaseY}
-          />
-
-          <PreviewInfoRow
-            printedWidthIn={slicer.printedWidthIn}
-            printedHeightIn={slicer.printedHeightIn}
+            imageAdjustments={slicer.imageAdjustments}
+            updateImageAdjustment={slicer.updateImageAdjustment}
             gridMode={slicer.gridMode}
             gridColor={slicer.gridColor}
             gridSizeIn={slicer.gridSizeIn}
-            sliceSize={slicer.sliceSize}
-            sliceOrientation={slicer.sliceOrientation}
-            sliceEstimate={slicer.sliceEstimate}
-            sourceSizeReport={slicer.sourceSizeReport}
-            sourcePixelWidth={slicer.sourcePixelWidth}
-            sourcePixelHeight={slicer.sourcePixelHeight}
-            exportDpi={slicer.exportDpi}
-            imageAdjustments={slicer.imageAdjustments}
-            imageZoom={slicer.imageZoom}
-            imageOffsetX={slicer.imageOffsetX}
-            imageOffsetY={slicer.imageOffsetY}
+            gridRotation={slicer.gridRotation}
+            gridPerspectiveAngle={slicer.gridPerspectiveAngle}
+            gridLineThickness={slicer.gridLineThickness}
+            gridPhaseX={slicer.gridPhaseX}
+            gridPhaseY={slicer.gridPhaseY}
+            setGridMode={slicer.setGridMode}
+            setGridColor={slicer.setGridColor}
+            setGridSizeIn={slicer.setGridSizeIn}
+            setGridRotation={slicer.setGridRotation}
+            setGridPerspectiveAngle={slicer.setGridPerspectiveAngle}
+            setGridLineThickness={slicer.setGridLineThickness}
+            setGridPhaseX={slicer.setGridPhaseX}
+            setGridPhaseY={slicer.setGridPhaseY}
           />
         </div>
+
+        <PreviewPanel
+          imageUrl={slicer.imageUrl}
+          printedWidthIn={slicer.printedWidthIn}
+          printedHeightIn={slicer.printedHeightIn}
+          gridMode={slicer.gridMode}
+          gridPerspectiveAngle={slicer.gridPerspectiveAngle}
+          gridRotation={slicer.gridRotation}
+          gridColor={slicer.gridColor}
+          gridSizeIn={slicer.gridSizeIn}
+          gridPhaseX={slicer.gridPhaseX}
+          gridPhaseY={slicer.gridPhaseY}
+          gridLineThickness={slicer.gridLineThickness}
+          sliceSize={slicer.sliceSize}
+          sliceOrientation={slicer.sliceOrientation}
+          sliceEstimate={slicer.sliceEstimate}
+          sourceSizeReport={slicer.sourceSizeReport}
+          sourcePixelWidth={slicer.sourcePixelWidth}
+          sourcePixelHeight={slicer.sourcePixelHeight}
+          exportDpi={slicer.exportDpi}
+          imageAdjustments={slicer.imageAdjustments}
+          imageZoom={slicer.imageZoom}
+          imageOffsetX={slicer.imageOffsetX}
+          imageOffsetY={slicer.imageOffsetY}
+          setImageZoom={slicer.setImageZoom}
+          setImageOffsetX={slicer.setImageOffsetX}
+          setImageOffsetY={slicer.setImageOffsetY}
+          setGridSizeIn={slicer.setGridSizeIn}
+          setGridPhaseX={slicer.setGridPhaseX}
+          setGridPhaseY={slicer.setGridPhaseY}
+        />
       </main>
       )}
     </div>

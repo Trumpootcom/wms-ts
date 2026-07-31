@@ -91,12 +91,40 @@ function ProjectMenu({ name, children }: { name: string; children: (close: () =>
 
 export default function ProjectsPane({ slicer }: SlicerControlsProps) {
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const saveDisabled = !slicer.imageUrl || !slicer.imageBlob;
 
   return (
     <div style={{ height: "390px", minHeight: "390px" }}>
     <PanelSection title={`Projects (${slicer.localProjects.length})`} bodyPadding="8px" fillHeight>
       <div style={{ minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
+        <button
+          type="button"
+          onClick={() => imageInputRef.current?.click()}
+          style={{
+            ...buttonStyle,
+            background: `linear-gradient(to bottom, ${theme.control.buttonPrimaryTop}, ${theme.control.buttonPrimaryBottom})`,
+            cursor: "pointer",
+          }}
+        >
+          Choose File
+        </button>
+        <span
+          title={slicer.imageUrl ? slicer.imageFileName : "No file chosen"}
+          style={{
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            color: slicer.imageUrl ? theme.panel.text : theme.panel.mutedText,
+            fontSize: "13px",
+          }}
+        >
+          {slicer.imageUrl ? slicer.imageFileName : "No file chosen"}
+        </span>
+        <input ref={imageInputRef} type="file" accept="image/*" onChange={slicer.handleFileUpload} style={{ display: "none" }} />
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
         <button
           type="button"

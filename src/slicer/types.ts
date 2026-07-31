@@ -1,15 +1,34 @@
-export type GridColor = "black" | "white" | "gray" | "red" | "blue";
-export type GridMode = "none" | "line" | "dash" | "corner" ;
+export type GridColor = string;
+export type GridMode =
+  | "none"
+  | "line"
+  | "dash16"
+  | "dash12"
+  | "dash"
+  | "dash4"
+  | "corner";
 
 export type SliceSize = "8x10" | "8x10.5" | "ledger";
 export type SliceOrientation = "portrait" | "landscape";
 export type GridSize = number;
 
 export type ImageAdjustments = {
-  brightness: number; // -100 to 100
-  contrast: number;   // -100 to 100
-  saturation: number; // -100 to 100
-  gamma: number;      // 0.5 to 2.0
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  vibrance: number;
+  gamma: number;
+  exposure: number;
+  shadows: number;
+  highlights: number;
+  curveInput: number;
+  curveOutput: number;
+  tiltX: number;
+  tiltY: number;
+  /** Legacy single-axis perspective value retained for project compatibility. */
+  perspective: number;
+  levelsBlack: number;
+  levelsWhite: number;
 };
 
 export type Tile = {

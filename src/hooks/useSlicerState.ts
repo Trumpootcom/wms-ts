@@ -38,6 +38,35 @@ import type {
   SliceOrientation,
   SliceSize,
 } from "../slicer/types.ts";
+import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
+
+const DEFAULT_IMAGE_ADJUSTMENTS: ImageAdjustments = {
+  brightness: IMAGE_ADJUSTMENT_CONFIG.brightness.neutral,
+  contrast: IMAGE_ADJUSTMENT_CONFIG.contrast.neutral,
+  saturation: IMAGE_ADJUSTMENT_CONFIG.saturation.neutral,
+  vibrance: IMAGE_ADJUSTMENT_CONFIG.vibrance.neutral,
+  gamma: IMAGE_ADJUSTMENT_CONFIG.gamma.neutral,
+  exposure: IMAGE_ADJUSTMENT_CONFIG.exposure.neutral,
+  shadows: IMAGE_ADJUSTMENT_CONFIG.shadows.neutral,
+  highlights: IMAGE_ADJUSTMENT_CONFIG.highlights.neutral,
+  curveInput: IMAGE_ADJUSTMENT_CONFIG.curve.neutralInput,
+  curveOutput: IMAGE_ADJUSTMENT_CONFIG.curve.neutralOutput,
+  tiltX: IMAGE_ADJUSTMENT_CONFIG.tilt.neutral,
+  tiltY: IMAGE_ADJUSTMENT_CONFIG.tilt.neutral,
+  perspective: IMAGE_ADJUSTMENT_CONFIG.tilt.neutral,
+  levelsBlack: IMAGE_ADJUSTMENT_CONFIG.levels.neutralBlack,
+  levelsWhite: IMAGE_ADJUSTMENT_CONFIG.levels.neutralWhite,
+};
+
+function normalizeImageAdjustments(
+  adjustments: Partial<ImageAdjustments> | undefined,
+): ImageAdjustments {
+  const normalized = { ...DEFAULT_IMAGE_ADJUSTMENTS, ...adjustments };
+  if (adjustments?.tiltY === undefined && adjustments?.perspective !== undefined) {
+    normalized.tiltY = adjustments.perspective;
+  }
+  return normalized;
+}
 
 export function useSlicerState() {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -78,14 +107,12 @@ export function useSlicerState() {
     void requestPersistentProjectStorage();
   }, []);
 
-  const [imageAdjustments, setImageAdjustments] = useState<ImageAdjustments>({
-    brightness: 100,
-    contrast: 100,
-    saturation: 100,
-    gamma: 1,
-  });
+  const [imageAdjustments, setImageAdjustments] =
+    useState<ImageAdjustments>(DEFAULT_IMAGE_ADJUSTMENTS);
 
-  const [imageZoom, setImageZoom] = useState(100);
+  const [imageZoom, setImageZoom] = useState<number>(
+    IMAGE_ADJUSTMENT_CONFIG.zoom.neutral,
+  );
   const [imageOffsetX, setImageOffsetX] = useState(0);
   const [imageOffsetY, setImageOffsetY] = useState(0);
   const [gridLineThickness, setGridLineThickness] = useState<number>(1);
@@ -400,7 +427,7 @@ export function useSlicerState() {
       setGridLineThickness(settings.gridLineThickness);
       setSliceSize(settings.sliceSize);
       setSliceOrientation(settings.sliceOrientation);
-      setImageAdjustments(settings.imageAdjustments);
+      setImageAdjustments(normalizeImageAdjustments(settings.imageAdjustments));
       setImageZoom(settings.imageZoom);
       setImageOffsetX(settings.imageOffsetX);
       setImageOffsetY(settings.imageOffsetY);
@@ -477,12 +504,7 @@ export function useSlicerState() {
   }
 
   function resetImageAdjustments() {
-    setImageAdjustments({
-      brightness: 100,
-      contrast: 100,
-      saturation: 100,
-      gamma: 1,
-    });
+    setImageAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
   }
   return {
     imageUrl,
