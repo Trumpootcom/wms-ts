@@ -23,7 +23,7 @@ function ControlPanel({
         display: "grid",
         gridAutoRows: "max-content",
         alignContent: "start",
-        gap: "8px",
+        gap: "4px",
         overflowY: "auto",
       }}
     >

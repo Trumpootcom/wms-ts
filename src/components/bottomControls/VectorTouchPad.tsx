@@ -25,7 +25,9 @@ type VectorTouchPadProps = {
   value: VectorTouchPadValue;
   onChange: (value: VectorTouchPadValue) => void;
   onCommit?: (value: VectorTouchPadValue) => void;
-  surface?: "vector" | "color" | "grid-style" | "corner-angle";
+  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count";
+  constraintAspectRatio?: number;
+  resetValue?: VectorTouchPadValue;
 };
 
 type Gesture = {
@@ -105,6 +107,8 @@ export default function VectorTouchPad({
   onChange,
   onCommit,
   surface = "vector",
+  constraintAspectRatio,
+  resetValue,
 }: VectorTouchPadProps) {
   const gestureRef = useRef<Gesture | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -116,12 +120,13 @@ export default function VectorTouchPad({
       ? { key: "y" as const, axis: yAxis }
       : null;
   const [singleAxisXProgress, setSingleAxisXProgress] = useState(0.5);
-  const displayXAxis = surface === "corner-angle"
+  const angularSurface = surface === "corner-angle" || surface === "side-angle";
+  const displayXAxis = angularSurface
     ? xAxis
     : singleAxis
       ? undefined
       : xAxis;
-  const displayYAxis = surface === "corner-angle"
+  const displayYAxis = angularSurface
     ? undefined
     : yAxis ?? singleAxis?.axis;
   const gridStyleWidths = xAxis
@@ -154,12 +159,29 @@ export default function VectorTouchPad({
   const polarHandleX = Math.cos(cornerAngleRadians) * polarHandleRadius;
   const polarHandleY = surfaceSize.height -
     Math.sin(cornerAngleRadians) * polarHandleRadius;
-  const markerLeft = surface === "corner-angle"
+  const sideAngle = surface === "side-angle"
+    ? (value.x ?? xAxis?.neutral ?? 0)
+    : 0;
+  const sideAngleRadians = (sideAngle * Math.PI) / 180;
+  const sideHandleRadius = Math.min(
+    surfaceSize.width,
+    surfaceSize.height / 2,
+  ) * 0.92;
+  const sideHandleX = Math.cos(sideAngleRadians) * sideHandleRadius;
+  const sideHandleY = surfaceSize.height / 2 -
+    Math.sin(sideAngleRadians) * sideHandleRadius;
+  const gridCountWidth = xAxis
+    ? clamp(value.x ?? xAxis.neutral, 0, xAxis.max) / xAxis.max * surfaceSize.width
+    : 0;
+  const gridCountHeight = yAxis
+    ? clamp(value.y ?? yAxis.neutral, 0, yAxis.max) / yAxis.max * surfaceSize.height
+    : 0;
+  const markerLeft = angularSurface
     ? Math.cos(cornerAngleRadians) * 92
     : singleAxis
       ? singleAxisXProgress * 100
       : xProgress * 100;
-  const markerTop = surface === "corner-angle"
+  const markerTop = angularSurface
     ? 100 - Math.sin(cornerAngleRadians) * 92
     : singleAxis
       ? (1 - singleValueProgress) * 100
@@ -195,7 +217,7 @@ export default function VectorTouchPad({
   }, []);
 
   function neutralValue(): VectorTouchPadValue {
-    return {
+    return resetValue ?? {
       x: xAxis?.neutral,
       y: yAxis?.neutral,
     };
@@ -208,6 +230,72 @@ export default function VectorTouchPad({
       const dy = Math.max(0, rect.bottom - event.clientY);
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       const next = { x: snapToAxis(angle, xAxis) };
+      interactionValueRef.current = next;
+      onChange(next);
+      return;
+    }
+    if (surface === "side-angle" && xAxis) {
+      const dx = Math.max(0, event.clientX - rect.left);
+      const dy = rect.top + rect.height / 2 - event.clientY;
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const next = { x: snapToAxis(angle, xAxis) };
+      interactionValueRef.current = next;
+      onChange(next);
+      return;
+    }
+    if (
+      surface === "grid-count" &&
+      xAxis &&
+      yAxis &&
+      constraintAspectRatio
+    ) {
+      const rawX = clamp(
+        ((event.clientX - rect.left) / rect.width) * xAxis.max,
+        0,
+        xAxis.max,
+      );
+      const rawY = clamp(
+        ((rect.bottom - event.clientY) / rect.height) * yAxis.max,
+        0,
+        yAxis.max,
+      );
+      const directionX = constraintAspectRatio;
+      const directionY = 1;
+      const projectedScale =
+        (rawX * directionX + rawY * directionY) /
+        (directionX * directionX + directionY * directionY);
+      const minScale = Math.max(
+        xAxis.min / directionX,
+        yAxis.min / directionY,
+      );
+      const maxScale = Math.min(
+        xAxis.max / directionX,
+        yAxis.max / directionY,
+      );
+      const scale = clamp(projectedScale, minScale, maxScale);
+      const projectedX = directionX * scale;
+      const projectedY = directionY * scale;
+      const candidates = [
+        {
+          x: Math.round(projectedX),
+          y: Math.round(projectedX) / constraintAspectRatio,
+        },
+        {
+          x: Math.round(projectedY) * constraintAspectRatio,
+          y: Math.round(projectedY),
+        },
+      ].filter((candidate) =>
+        candidate.x >= xAxis.min && candidate.x <= xAxis.max &&
+        candidate.y >= yAxis.min && candidate.y <= yAxis.max
+      );
+      const next = candidates.length > 0
+        ? candidates.reduce((closest, candidate) =>
+            Math.hypot(candidate.x - projectedX, candidate.y - projectedY) <
+                Math.hypot(closest.x - projectedX, closest.y - projectedY)
+              ? candidate
+              : closest
+          )
+        : { x: projectedX, y: projectedY };
       interactionValueRef.current = next;
       onChange(next);
       return;
@@ -533,6 +621,142 @@ export default function VectorTouchPad({
             />
           </svg>
         )}
+        {surface === "side-angle" && (
+          <svg
+            aria-hidden="true"
+            viewBox={`0 0 ${surfaceSize.width} ${surfaceSize.height}`}
+            preserveAspectRatio="none"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+          >
+            {Array.from({ length: 13 }, (_, index) => -90 + index * 15).map((angle) => {
+              const radians = (angle * Math.PI) / 180;
+              const cos = Math.cos(radians);
+              const sin = Math.sin(radians);
+              const distanceToRight = cos > 0.000001
+                ? surfaceSize.width / cos
+                : Number.POSITIVE_INFINITY;
+              const verticalDistance = sin > 0.000001
+                ? surfaceSize.height / 2 / sin
+                : sin < -0.000001
+                  ? (surfaceSize.height / 2) / -sin
+                  : Number.POSITIVE_INFINITY;
+              const radius = Math.min(distanceToRight, verticalDistance);
+              return (
+                <line
+                  key={angle}
+                  x1="0"
+                  y1={surfaceSize.height / 2}
+                  x2={cos * radius}
+                  y2={surfaceSize.height / 2 - sin * radius}
+                  stroke="hsl(42 20% 18% / 25%)"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+            {Array.from({ length: 7 }, (_, index) =>
+              (index + 1) * surfaceSize.width * 0.23
+            ).map((radius) => (
+              <circle
+                key={radius}
+                cx="0"
+                cy={surfaceSize.height / 2}
+                r={radius}
+                fill="none"
+                stroke="hsl(42 20% 18% / 28%)"
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+            <line
+              x1="0"
+              y1={surfaceSize.height / 2}
+              x2={sideHandleX}
+              y2={sideHandleY}
+              stroke="hsl(42 25% 18% / 78%)"
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx="0" cy={surfaceSize.height / 2} r="2.5" fill="hsl(42 25% 18%)" />
+            <circle
+              cx={sideHandleX}
+              cy={sideHandleY}
+              r="4"
+              fill={theme.control.selectedBackground}
+              stroke={theme.control.selectedBorder}
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
+        {surface === "grid-count" && xAxis && yAxis && (
+          <svg
+            aria-hidden="true"
+            viewBox={`0 0 ${surfaceSize.width} ${surfaceSize.height}`}
+            preserveAspectRatio="none"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+          >
+            <defs>
+              <pattern
+                id="grid-count-background"
+                width={surfaceSize.width / xAxis.max}
+                height={surfaceSize.height / yAxis.max}
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d={`M ${surfaceSize.width / xAxis.max} 0 L 0 0 0 ${surfaceSize.height / yAxis.max}`}
+                  fill="none"
+                  stroke="hsl(42 12% 38% / 24%)"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </pattern>
+              <pattern
+                id="grid-count-active"
+                width={surfaceSize.width / xAxis.max}
+                height={surfaceSize.height / yAxis.max}
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d={`M ${surfaceSize.width / xAxis.max} 0 L 0 0 0 ${surfaceSize.height / yAxis.max}`}
+                  fill="none"
+                  stroke="hsl(42 25% 10% / 78%)"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </pattern>
+            </defs>
+            <rect
+              x="0"
+              y="0"
+              width={surfaceSize.width}
+              height={surfaceSize.height}
+              fill="url(#grid-count-background)"
+              stroke="hsl(42 15% 30% / 38%)"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+            />
+            <rect
+              x="0"
+              y={surfaceSize.height - gridCountHeight}
+              width={gridCountWidth}
+              height={gridCountHeight}
+              fill="url(#grid-count-active)"
+              stroke="hsl(42 25% 8%)"
+              strokeWidth="2.5"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle
+              cx={gridCountWidth}
+              cy={surfaceSize.height - gridCountHeight}
+              r="4"
+              fill={theme.control.selectedBackground}
+              stroke={theme.control.selectedBorder}
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
         {surface === "grid-style" && (
           <div
             aria-hidden="true"
@@ -648,7 +872,7 @@ export default function VectorTouchPad({
             }}
           />
         )}
-        {surface !== "corner-angle" && <span
+        {!angularSurface && surface !== "grid-count" && <span
           aria-hidden="true"
           style={{
             position: "absolute",

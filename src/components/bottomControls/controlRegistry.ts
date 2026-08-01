@@ -39,7 +39,7 @@ export type BottomControlDefinition = {
   order: number;
   requiresImage?: boolean;
   description?: string;
-  surface?: "vector" | "color" | "grid-style" | "corner-angle";
+  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count";
   xAxis?: BottomControlAxis;
   yAxis?: BottomControlAxis;
 };
@@ -242,20 +242,23 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
   {
     id: "grid-scale",
     category: "grid",
-    label: "Grid Scale",
-    kind: "slider",
+    label: "Grid Dimensions",
+    kind: "vector",
     order: 3,
     requiresImage: true,
-    xAxis: { label: "Grid Scale", min: 0.5, max: 1.5, step: 0.01, neutral: 1, unit: "in" },
+    surface: "grid-count",
+    xAxis: { label: "Width", min: GRID_CONTROL_CONFIG.count.minDimension, max: GRID_CONTROL_CONFIG.count.maxDimension, step: 0.001, neutral: DEFAULT_WIDTH_IN },
+    yAxis: { label: "Height", min: GRID_CONTROL_CONFIG.count.minDimension, max: GRID_CONTROL_CONFIG.count.maxDimension, step: 0.001, neutral: DEFAULT_HEIGHT_IN, direction: "descending" },
   },
   {
     id: "grid-rotation",
     category: "grid",
     label: "Grid Rotation",
-    kind: "slider",
+    kind: "vector",
     order: 4,
     requiresImage: true,
-    xAxis: { label: "Rotation", min: -90, max: 90, step: 0.5, neutral: 0, unit: "°" },
+    surface: "side-angle",
+    xAxis: { label: "Rotation", ...GRID_CONTROL_CONFIG.rotation, unit: "°" },
   },
   {
     id: "grid-iso",

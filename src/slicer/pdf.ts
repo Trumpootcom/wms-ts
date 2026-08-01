@@ -12,6 +12,10 @@ import { drawAdjustedSliceToCanvas } from "./imageAdjustments.ts";
 import type { ImageAdjustments } from "./types.ts";
 import { resolveGridColor } from "./gridConstants.ts";
 import { getSlicePreset } from "./slicePresets.ts";
+import {
+  gridLineControlToPoints,
+  pointsToPixels,
+} from "../utils/units.ts";
 
 export async function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -154,7 +158,10 @@ function drawGridPrimitivesOnTileCanvas(
   ctx.clip();
 
   ctx.strokeStyle = strokeStyle;
-  ctx.lineWidth = strokeWidth*2;
+  ctx.lineWidth = pointsToPixels(
+    gridLineControlToPoints(strokeWidth),
+    dpi,
+  );
 
   for (const segment of lineSegments) {
     if (

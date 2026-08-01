@@ -14,6 +14,7 @@ import { drawAdjustedSliceToCanvas } from "../slicer/imageAdjustments.ts";
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
 import { getTileConfig } from "../slicer/math.ts";
 import { theme } from "../theme.ts";
+import { formatSigFigs } from "../utils/format.ts";
 import SvgGridLayer from "./ui/SvgGridLayer";
 import PanelSection from "./ui/PanelSection.tsx";
 
@@ -187,6 +188,8 @@ function PreviewPanel({
       ? "rgba(220, 38, 38, 0.95)"
       : "rgba(239, 68, 68, 0.95)";
   const tileConfig = getTileConfig(sliceSize, sliceOrientation);
+  const worldWidthFt = (printedWidthIn / gridSizeIn) * 5;
+  const worldHeightFt = (printedHeightIn / gridSizeIn) * 5;
 
   const stageAspect = printedWidthIn / printedHeightIn;
 
@@ -445,6 +448,38 @@ function PreviewPanel({
           }}
           onWheel={handlePreviewWheel}
         >
+          <div
+            aria-live="polite"
+            style={{
+              position: "absolute",
+              top: "8px",
+              left: "50%",
+              zIndex: 6,
+              transform: "translateX(-50%)",
+              display: "grid",
+              gap: "1px",
+              padding: "5px 10px",
+              borderRadius: "4px",
+              background: "hsl(0 0% 0% / 50%)",
+              color: "white",
+              fontSize: "12px",
+              fontWeight: 700,
+              lineHeight: 1.25,
+              textAlign: "center",
+              whiteSpace: "nowrap",
+              pointerEvents: "none",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            <span>
+              PAPER: {formatSigFigs(printedWidthIn)} × {formatSigFigs(printedHeightIn)}&quot;
+            </span>
+            <span>
+              WORLD: {formatSigFigs(worldWidthFt)} × {formatSigFigs(worldHeightFt)} ft
+            </span>
+            <span>GRID SIZE: {formatSigFigs(gridSizeIn)}&quot;</span>
+          </div>
+
           <fieldset
             className="mobile-touch-mode"
             aria-label="Preview zoom and pan target"

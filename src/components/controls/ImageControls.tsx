@@ -75,8 +75,8 @@ export default function ImageControls({
   onSelectedControlChange,
 }: ImageControlsProps) {
   return (
-    <PanelSection title="Image Controls">
-      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "6px", boxSizing: "border-box" }}>
+    <PanelSection title="Image" titlePlacement="rail" bodyPadding="4px 4px 4px 0">
+      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "4px", boxSizing: "border-box" }}>
         {PAIRS.map((pair) => {
           const selected = selectedControlId === pair.id;
           const disabled = !slicer.imageUrl;

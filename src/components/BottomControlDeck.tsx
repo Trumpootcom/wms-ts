@@ -58,6 +58,8 @@ type BottomControlDeckProps = {
   ) => void;
   gridMode: GridMode;
   gridColor: GridColor;
+  printedWidthIn: number;
+  printedHeightIn: number;
   gridSizeIn: GridSize;
   gridRotation: number;
   gridPerspectiveAngle: number;
@@ -167,6 +169,8 @@ export default function BottomControlDeck({
   updateImageAdjustment,
   gridMode,
   gridColor,
+  printedWidthIn,
+  printedHeightIn,
   gridSizeIn,
   gridRotation,
   gridPerspectiveAngle,
@@ -194,6 +198,19 @@ export default function BottomControlDeck({
     [activeCategory],
   );
   const activeControl = getBottomControl(activeControlId);
+  const touchPadPaneTitle = activeControl
+    ? (() => {
+        const groupTitle = activeControl.category.toUpperCase();
+        const groupPrefix = `${
+          activeControl.category.charAt(0).toUpperCase() +
+          activeControl.category.slice(1)
+        } `;
+        const controlTitle = activeControl.label.startsWith(groupPrefix)
+          ? activeControl.label.slice(groupPrefix.length)
+          : activeControl.label;
+        return `${groupTitle} : ${controlTitle}`;
+      })()
+    : "X/Y Touch Pad";
   const [touchPadValue, setTouchPadValue] = useState<VectorTouchPadValue>({});
   const isZoomPanActive = activeControlId === "zoom-pan";
   const imageControlKeys: Record<
@@ -249,7 +266,10 @@ export default function BottomControlDeck({
       y: styleIndexFromGridMode(gridMode),
     },
     "grid-position": { x: gridPhaseX, y: gridPhaseY },
-    "grid-scale": { x: gridSizeIn },
+    "grid-scale": {
+      x: printedWidthIn / gridSizeIn,
+      y: printedHeightIn / gridSizeIn,
+    },
     "grid-rotation": { x: gridRotation },
     "grid-iso": { x: isoDisplayAngleFromInternal(gridPerspectiveAngle) },
     "grid-thickness": { x: gridLineThickness },
@@ -296,8 +316,11 @@ export default function BottomControlDeck({
       setGridPerspectiveAngle(isoInternalAngleFromDisplay(next.x));
       return;
     }
+    if (activeControlId === "grid-scale" && next.x !== undefined) {
+      setGridSizeIn(printedWidthIn / next.x);
+      return;
+    }
     const gridScalarSetters: Record<string, (value: number) => void> = {
-      "grid-scale": setGridSizeIn,
       "grid-rotation": setGridRotation,
       "grid-thickness": setGridLineThickness,
     };
@@ -604,7 +627,7 @@ export default function BottomControlDeck({
       </DeckPane>}
 
       <DeckPane
-        title="X/Y Touch Pad"
+        title={touchPadPaneTitle}
         contentPadding="0"
         preservePaneShadow
       >
@@ -640,6 +663,16 @@ export default function BottomControlDeck({
             value={displayedTouchPadValue}
             onChange={changeTouchPadValue}
             surface={activeControl.surface}
+            constraintAspectRatio={
+              activeControl.id === "grid-scale"
+                ? printedWidthIn / printedHeightIn
+                : undefined
+            }
+            resetValue={
+              activeControl.id === "grid-scale"
+                ? { x: printedWidthIn, y: printedHeightIn }
+                : undefined
+            }
           />
         ) : activeControl ? (
           <div style={{ display: "grid", gap: "8px" }}>

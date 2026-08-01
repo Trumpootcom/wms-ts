@@ -306,6 +306,8 @@ function App() {
             updateImageAdjustment={slicer.updateImageAdjustment}
             gridMode={slicer.gridMode}
             gridColor={slicer.gridColor}
+            printedWidthIn={slicer.printedWidthIn}
+            printedHeightIn={slicer.printedHeightIn}
             gridSizeIn={slicer.gridSizeIn}
             gridRotation={slicer.gridRotation}
             gridPerspectiveAngle={slicer.gridPerspectiveAngle}

@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import type { useSlicerState } from "../../hooks/useSlicerState.ts";
-import type { GridSize } from "../../slicer/types.ts";
 import { IMAGE_ADJUSTMENT_CONFIG as imageConfig } from "../../slicer/imageAdjustmentConfig.ts";
-import { DEFAULT_GRID_SIZE_IN, DEFAULT_HEIGHT_IN, DEFAULT_WIDTH_IN } from "../../slicer/defaults.ts";
+import { DEFAULT_HEIGHT_IN, DEFAULT_WIDTH_IN } from "../../slicer/defaults.ts";
 import { theme } from "../../theme.ts";
 import PreviewPanel from "../PreviewPanel.tsx";
 import ExportActions from "../controls/ExportActions.tsx";
@@ -64,10 +63,7 @@ export default function MobileLayout({ slicer }: Props) {
       ]} />}
       {show("iso") && <MobileSliderControl pane="Grid" id="iso" label="Iso Angle" value={slicer.gridPerspectiveAngle} min={0} max={45} step={2.5} defaultValue={0} onChange={slicer.setGridPerspectiveAngle} focused={isFocused("iso")} onFocus={focus} />}
       {show("rotation") && <MobileSliderControl pane="Grid" id="rotation" label="Rotation" value={slicer.gridRotation} min={-90} max={90} step={0.5} defaultValue={0} onChange={slicer.setGridRotation} focused={isFocused("rotation")} onFocus={focus} />}
-      {show("grid-size") && <MobileSliderControl pane="Grid" id="grid-size" label="Size" value={slicer.gridSizeIn} min={0.5} max={1.5} step={0.01} defaultValue={DEFAULT_GRID_SIZE_IN} onChange={(v) => slicer.setGridSizeIn(v as GridSize)} focused={isFocused("grid-size")} onFocus={focus} />}
       {show("stroke") && <MobileSliderControl pane="Grid" id="stroke" label="Stroke" value={slicer.gridLineThickness} min={1} max={5} step={0.1} defaultValue={1} onChange={slicer.setGridLineThickness} focused={isFocused("stroke")} onFocus={focus} />}
-      {show("grid-x") && <MobileSliderControl pane="Grid" id="grid-x" label="X Offset" value={slicer.gridPhaseX} min={-1} max={1} step={0.01} defaultValue={0} onChange={slicer.setGridPhaseX} focused={isFocused("grid-x")} onFocus={focus} />}
-      {show("grid-y") && <MobileSliderControl pane="Grid" id="grid-y" label="Y Offset" value={slicer.gridPhaseY} min={-1} max={1} step={0.01} defaultValue={0} onChange={slicer.setGridPhaseY} focused={isFocused("grid-y")} onFocus={focus} />}
     </div>;
   }
 

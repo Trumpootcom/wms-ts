@@ -1,6 +1,10 @@
 import type { GridColor, GridMode, GridSize } from "../../slicer/types.ts";
 import { buildGridPrimitives } from "../../slicer/gridPrimitives.ts";
 import { resolveGridColor } from "../../slicer/gridConstants.ts";
+import {
+    gridLineControlToPoints,
+    pointsToInches,
+} from "../../utils/units.ts";
 
 type SvgGridLayerProps = {
     printedWidthIn: number;
@@ -29,7 +33,9 @@ function SvgGridLayer({
 }: SvgGridLayerProps) {
     const stroke = resolveGridColor(gridColor);
 
-    const strokeWidth = 0.03 * gridLineThickness;
+    const strokeWidth = pointsToInches(
+        gridLineControlToPoints(gridLineThickness),
+    );
 
     const { lineSegments, circles } = buildGridPrimitives({
         printedWidthIn,

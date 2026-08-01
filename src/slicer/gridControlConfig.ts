@@ -1,4 +1,14 @@
 export const GRID_CONTROL_CONFIG = {
+  count: {
+    minDimension: 8,
+    maxDimension: 36,
+  },
+  rotation: {
+    min: -90,
+    max: 90,
+    step: 0.5,
+    neutral: 0,
+  },
   isoAngle: {
     min: 15,
     max: 90,
@@ -26,4 +36,3 @@ export function isoInternalAngleFromDisplay(displayAngle: number): number {
     (config.max - config.min);
   return progress * config.internalMaxSkew;
 }
-

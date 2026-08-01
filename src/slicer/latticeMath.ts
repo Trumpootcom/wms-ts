@@ -91,8 +91,10 @@ export function getGridBasis(
     y: -latticeVectorLength * Math.sin(isoAngle),
   };
 
-  const u = rotateVector(u0, gridRotation);
-  const v = rotateVector(v0, gridRotation);
+  // Canvas/image Y increases downward, so negate the mathematical angle to
+  // keep positive controller motion visually counterclockwise.
+  const u = rotateVector(u0, -gridRotation);
+  const v = rotateVector(v0, -gridRotation);
 
   return {
     origin: {

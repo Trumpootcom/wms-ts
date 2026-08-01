@@ -10,7 +10,7 @@ function clamp(value: number, min: number, max: number) {
 const fieldStyle = {
   width: "100%",
   minWidth: 0,
-  height: "23px",
+  height: "26px",
   padding: "2px 5px",
   border: `1px solid ${theme.control.border}`,
   borderRadius: "3px",

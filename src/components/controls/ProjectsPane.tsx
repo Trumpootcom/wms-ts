@@ -96,7 +96,7 @@ export default function ProjectsPane({ slicer }: SlicerControlsProps) {
 
   return (
     <div style={{ height: "390px", minHeight: "390px" }}>
-    <PanelSection title={`Projects (${slicer.localProjects.length})`} bodyPadding="8px" fillHeight>
+    <PanelSection title="Projects" titlePlacement="rail" bodyPadding="4px 4px 4px 0" fillHeight>
       <div style={{ minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }}>
       <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
         <button

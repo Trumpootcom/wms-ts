@@ -1,4 +1,3 @@
-import { DEFAULT_GRID_SIZE_IN } from "../../slicer/defaults.ts";
 import {
   GRID_COLOR_PICKER_CONFIG,
   gridColorFromHueLightness,
@@ -10,9 +9,7 @@ import {
   gridModeFromStyleIndex,
   styleIndexFromGridMode,
 } from "../../slicer/gridLinePatternConfig.ts";
-import type { GridSize } from "../../slicer/types.ts";
 import { theme } from "../../theme.ts";
-import NumberWithSlider from "../ui/NumberWithSlider.tsx";
 import PanelSection from "../ui/PanelSection.tsx";
 import ControlRowShell from "../ui/ControlRowShell.tsx";
 import { DualValueControlRow } from "../ui/ValueControlRows.tsx";
@@ -43,10 +40,14 @@ export default function GridControls({
   const widthAxis = gridStyleControl?.xAxis;
   const styleAxis = gridStyleControl?.yAxis;
   const isoAngleAxis = getBottomControl("grid-iso")?.xAxis;
+  const rotationAxis = getBottomControl("grid-rotation")?.xAxis;
+  const gridCountControl = getBottomControl("grid-scale");
+  const gridCountXAxis = gridCountControl?.xAxis;
+  const gridCountYAxis = gridCountControl?.yAxis;
 
   return (
-    <PanelSection title="Grid Controls">
-      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "6px", boxSizing: "border-box" }}>
+    <PanelSection title="Grid" titlePlacement="rail" bodyPadding="4px 4px 4px 0">
+      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "4px", boxSizing: "border-box" }}>
       {widthAxis && styleAxis && <DualValueControlRow
         label="Width · Style"
         selected={selectedControlId === "grid-style-width"}
@@ -96,6 +97,36 @@ export default function GridControls({
           }}
         />
       </ControlRowShell>
+      {gridCountXAxis && gridCountYAxis && <DualValueControlRow
+        label="Columns · Rows"
+        selected={selectedControlId === "grid-scale"}
+        disabled={!slicer.imageUrl}
+        onSelect={() => onSelectedControlChange("grid-scale")}
+        first={{
+          kind: "numeric",
+          label: "Columns",
+          value: slicer.printedWidthIn / slicer.gridSizeIn,
+          neutral: slicer.printedWidthIn,
+          min: gridCountXAxis.min,
+          max: gridCountXAxis.max,
+          step: gridCountXAxis.step,
+          onChange: (value) => slicer.setGridSizeIn(
+            slicer.printedWidthIn / value,
+          ),
+        }}
+        second={{
+          kind: "numeric",
+          label: "Rows",
+          value: slicer.printedHeightIn / slicer.gridSizeIn,
+          neutral: slicer.printedHeightIn,
+          min: gridCountYAxis.min,
+          max: gridCountYAxis.max,
+          step: gridCountYAxis.step,
+          onChange: (value) => slicer.setGridSizeIn(
+            slicer.printedHeightIn / value,
+          ),
+        }}
+      />}
       {isoAngleAxis && <SingleValueControlRow
         label="ISO Angle"
         selected={selectedControlId === "grid-iso"}
@@ -114,10 +145,22 @@ export default function GridControls({
           ),
         }}
       />}
-      <NumberWithSlider label="Rotation" value={slicer.gridRotation} onChange={slicer.setGridRotation} min={-90} max={90} defaultValue={0} stepInput={0.5} stepSlider={0.5} />
-      <NumberWithSlider label="Size" value={slicer.gridSizeIn} min={0.5} max={1.5} defaultValue={DEFAULT_GRID_SIZE_IN} stepInput={0.01} stepSlider={0.01} onChange={(value) => slicer.setGridSizeIn(value as GridSize)} />
-      <NumberWithSlider label="X Offset" value={slicer.gridPhaseX} min={-1} max={1} defaultValue={0} stepSlider={0.01} stepInput={0.01} onChange={slicer.setGridPhaseX} />
-      <NumberWithSlider label="Y Offset" value={slicer.gridPhaseY} min={-1} max={1} defaultValue={0} stepSlider={0.01} stepInput={0.01} onChange={slicer.setGridPhaseY} />
+      {rotationAxis && <SingleValueControlRow
+        label="Rotation"
+        selected={selectedControlId === "grid-rotation"}
+        disabled={!slicer.imageUrl}
+        onSelect={() => onSelectedControlChange("grid-rotation")}
+        value={{
+          kind: "numeric",
+          label: "Rotation",
+          value: slicer.gridRotation,
+          neutral: rotationAxis.neutral,
+          min: rotationAxis.min,
+          max: rotationAxis.max,
+          step: rotationAxis.step,
+          onChange: slicer.setGridRotation,
+        }}
+      />}
       </div>
     </PanelSection>
   );

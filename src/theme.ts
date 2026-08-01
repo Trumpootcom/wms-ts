@@ -8,7 +8,7 @@ export const theme = {
   },
   panel: {
     background: "hsl(42 33% 85%)",
-    headerBackground: "hsl(42 33% 65%)",
+    headerBackground: "hsl(42 17% 47%)",
     headerBorder: "hsl(42 25% 25%)",
     horizontalInsetShadow:
       "inset 7px 0 7px -7px hsl(42 25% 12% / 28%), inset -7px 0 7px -7px hsl(42 25% 12% / 28%)",
@@ -29,7 +29,7 @@ export const theme = {
   },
   control: {
     border: "hsl(42 12% 33%)",
-    selectedBorder: "hsl(42 91% 40%)",
+    selectedBorder: "hsl(42 87% 33%)",
     selectedBackground: "hsl(42 66% 75%)",
     background: "hsl(42 14% 96%)",
     lightBackground: "hsl(42 0% 100%)",

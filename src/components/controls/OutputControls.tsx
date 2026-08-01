@@ -7,7 +7,7 @@ import type { SlicerControlsProps } from "./controlTypes.ts";
 
 export default function OutputControls({ slicer }: SlicerControlsProps) {
   return (
-    <PanelSection title="Output Controls ">
+    <PanelSection title="Output" titlePlacement="rail" bodyPadding="4px 4px 4px 0">
       <NumberWithSlider label="Width" value={slicer.printedWidthIn} min={8} max={36} defaultValue={DEFAULT_WIDTH_IN} onChange={slicer.updateWidth} />
       <NumberWithSlider label="Height" value={slicer.printedHeightIn} min={8} max={36} defaultValue={DEFAULT_HEIGHT_IN} onChange={slicer.updateHeight} />
       <div style={{ marginBottom: "20px" }}>

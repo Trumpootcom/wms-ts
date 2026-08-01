@@ -33,7 +33,7 @@ export default function ControlRowShell({
         height: "34px",
         overflow: "hidden",
         border: `1px solid ${selected ? theme.control.selectedBorder : theme.control.buttonBorder}`,
-        borderRadius: "5px",
+        borderRadius: "0 5px 5px 0",
         background: selected
           ? theme.control.selectedBackground
           : theme.control.resetBackground,

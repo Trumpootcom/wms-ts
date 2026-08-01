@@ -138,6 +138,7 @@ export function useSlicerState() {
       setImageFileName(file.name || "map-image");
       setProjectName(file.name.replace(/\.[^.]+$/, "") || "WMS Saved Map");
       setActiveLocalProjectId(null);
+      setGridSizeIn(1);
 
       if (maintainAspectRatio) {
         const adjustedHeight = clamp(
