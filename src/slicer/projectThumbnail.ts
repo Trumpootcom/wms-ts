@@ -1,7 +1,13 @@
+import type { ImageAdjustments } from "./types.ts";
+import { drawAdjustedSliceToCanvas } from "./imageAdjustments.ts";
+
 const THUMBNAIL_WIDTH = 160;
 const THUMBNAIL_HEIGHT = 100;
 
-export async function createProjectThumbnail(imageBlob: Blob): Promise<Blob | undefined> {
+export async function createProjectThumbnail(
+  imageBlob: Blob,
+  adjustments: ImageAdjustments,
+): Promise<Blob | undefined> {
   const imageUrl = URL.createObjectURL(imageBlob);
 
   try {
@@ -15,22 +21,26 @@ export async function createProjectThumbnail(imageBlob: Blob): Promise<Blob | un
     const canvas = document.createElement("canvas");
     canvas.width = THUMBNAIL_WIDTH;
     canvas.height = THUMBNAIL_HEIGHT;
-    const context = canvas.getContext("2d");
-    if (!context) return undefined;
+    const targetAspect = THUMBNAIL_WIDTH / THUMBNAIL_HEIGHT;
+    const sourceAspect = image.naturalWidth / image.naturalHeight;
+    const sourceWidth = sourceAspect > targetAspect
+      ? image.naturalHeight * targetAspect
+      : image.naturalWidth;
+    const sourceHeight = sourceAspect > targetAspect
+      ? image.naturalHeight
+      : image.naturalWidth / targetAspect;
 
-    const scale = Math.max(
-      THUMBNAIL_WIDTH / image.naturalWidth,
-      THUMBNAIL_HEIGHT / image.naturalHeight,
-    );
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
-    context.drawImage(
+    drawAdjustedSliceToCanvas({
+      canvas,
       image,
-      (THUMBNAIL_WIDTH - width) / 2,
-      (THUMBNAIL_HEIGHT - height) / 2,
-      width,
-      height,
-    );
+      sourceX: (image.naturalWidth - sourceWidth) / 2,
+      sourceY: (image.naturalHeight - sourceHeight) / 2,
+      sourceWidth,
+      sourceHeight,
+      destWidth: THUMBNAIL_WIDTH,
+      destHeight: THUMBNAIL_HEIGHT,
+      adjustments,
+    });
 
     return await new Promise<Blob | undefined>((resolve) =>
       canvas.toBlob((blob) => resolve(blob ?? undefined), "image/webp", 0.78),

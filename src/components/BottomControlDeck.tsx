@@ -23,7 +23,7 @@ import type {
   GridSize,
   ImageAdjustments,
 } from "../slicer/types.ts";
-import { formatSigFigs } from "../utils/format.ts";
+import { formatSigFigs, formatValueWithUnit } from "../utils/format.ts";
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
 import {
   GRID_COLOR_PICKER_CONFIG,
@@ -39,6 +39,7 @@ import {
   isoDisplayAngleFromInternal,
   isoInternalAngleFromDisplay,
 } from "../slicer/gridControlConfig.ts";
+import { DEFAULT_HEIGHT_IN, DEFAULT_WIDTH_IN } from "../slicer/defaults.ts";
 
 type BottomControlDeckProps = {
   touchPadOnly?: boolean;
@@ -60,6 +61,8 @@ type BottomControlDeckProps = {
   gridColor: GridColor;
   printedWidthIn: number;
   printedHeightIn: number;
+  maintainAspectRatio: boolean;
+  imageAspectRatio: number | null;
   gridSizeIn: GridSize;
   gridRotation: number;
   gridPerspectiveAngle: number;
@@ -74,47 +77,48 @@ type BottomControlDeckProps = {
   setGridLineThickness: (value: number) => void;
   setGridPhaseX: (value: number) => void;
   setGridPhaseY: (value: number) => void;
+  setPaperSize: (width: number, height: number) => void;
 };
 
 type DeckPaneProps = {
   title: string;
   children: ReactNode;
   contentPadding?: string;
-  preservePaneShadow?: boolean;
+  scrollable?: boolean;
+  flat?: boolean;
+  attachedTitleRail?: boolean;
 };
 
 function DeckPane({
   title,
   children,
   contentPadding = "10px",
-  preservePaneShadow = false,
+  scrollable = true,
+  flat = false,
+  attachedTitleRail = false,
 }: DeckPaneProps) {
   return (
-    <PanelSection title={title} marginBottom="0px" fillHeight bodyPadding="0">
+    <PanelSection
+      title={title}
+      marginBottom="0px"
+      fillHeight
+      bodyPadding="0"
+      flat={flat}
+      titlePlacement={attachedTitleRail ? "rail" : "top"}
+      railAttached={attachedTitleRail}
+    >
       <div
         style={{
           minHeight: 0,
           minWidth: 0,
           position: "relative",
-          overflowY: "auto",
+          overflowY: scrollable ? "auto" : "hidden",
           overscrollBehavior: "contain",
           padding: contentPadding,
           boxSizing: "border-box",
         }}
       >
         {children}
-        {preservePaneShadow && (
-          <span
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 3,
-              boxShadow: theme.panel.bodyInsetShadow,
-              pointerEvents: "none",
-            }}
-          />
-        )}
       </div>
     </PanelSection>
   );
@@ -171,6 +175,8 @@ export default function BottomControlDeck({
   gridColor,
   printedWidthIn,
   printedHeightIn,
+  maintainAspectRatio,
+  imageAspectRatio,
   gridSizeIn,
   gridRotation,
   gridPerspectiveAngle,
@@ -185,6 +191,7 @@ export default function BottomControlDeck({
   setGridLineThickness,
   setGridPhaseX,
   setGridPhaseY,
+  setPaperSize,
 }: BottomControlDeckProps) {
   const [activeCategory, setActiveCategory] =
     useState<BottomMenuCategoryId>("image");
@@ -200,7 +207,9 @@ export default function BottomControlDeck({
   const activeControl = getBottomControl(activeControlId);
   const touchPadPaneTitle = activeControl
     ? (() => {
-        const groupTitle = activeControl.category.toUpperCase();
+        const groupTitle = activeControl.category === "pdf"
+          ? "OUTPUT"
+          : activeControl.category.toUpperCase();
         const groupPrefix = `${
           activeControl.category.charAt(0).toUpperCase() +
           activeControl.category.slice(1)
@@ -208,7 +217,8 @@ export default function BottomControlDeck({
         const controlTitle = activeControl.label.startsWith(groupPrefix)
           ? activeControl.label.slice(groupPrefix.length)
           : activeControl.label;
-        return `${groupTitle} : ${controlTitle}`;
+        /*return `${groupTitle} : ${controlTitle}`;*/
+        return `${groupTitle}`;
       })()
     : "X/Y Touch Pad";
   const [touchPadValue, setTouchPadValue] = useState<VectorTouchPadValue>({});
@@ -226,6 +236,7 @@ export default function BottomControlDeck({
     perspective: ["tiltX", "tiltY"],
   };
   const imageControlValues: Record<string, VectorTouchPadValue> = {
+    "image-zoom": { x: imageZoom },
     "brightness-contrast": {
       x: imageAdjustments.exposure,
       y: imageAdjustments.contrast,
@@ -266,6 +277,7 @@ export default function BottomControlDeck({
       y: styleIndexFromGridMode(gridMode),
     },
     "grid-position": { x: gridPhaseX, y: gridPhaseY },
+    "grid-zoom": { x: gridSizeIn },
     "grid-scale": {
       x: printedWidthIn / gridSizeIn,
       y: printedHeightIn / gridSizeIn,
@@ -278,12 +290,18 @@ export default function BottomControlDeck({
     ? { x: imageOffsetX, y: imageOffsetY }
     : imageControlValues[activeControlId] ??
       gridControlValues[activeControlId] ??
-      touchPadValue;
+      (activeControlId === "page-size"
+        ? { x: printedWidthIn, y: printedHeightIn }
+        : touchPadValue);
 
   function changeTouchPadValue(next: VectorTouchPadValue) {
     if (isZoomPanActive) {
       if (next.x !== undefined) setImageOffsetX(next.x);
       if (next.y !== undefined) setImageOffsetY(next.y);
+      return;
+    }
+    if (activeControlId === "image-zoom" && next.x !== undefined) {
+      setImageZoom(next.x);
       return;
     }
     const imageKeys = imageControlKeys[activeControlId];
@@ -297,6 +315,10 @@ export default function BottomControlDeck({
     if (activeControlId === "grid-position") {
       if (next.x !== undefined) setGridPhaseX(next.x);
       if (next.y !== undefined) setGridPhaseY(next.y);
+      return;
+    }
+    if (activeControlId === "grid-zoom" && next.x !== undefined) {
+      setGridSizeIn(next.x);
       return;
     }
     if (
@@ -320,6 +342,13 @@ export default function BottomControlDeck({
       setGridSizeIn(printedWidthIn / next.x);
       return;
     }
+    if (activeControlId === "page-size") {
+      setPaperSize(
+        next.x ?? printedWidthIn,
+        next.y ?? printedHeightIn,
+      );
+      return;
+    }
     const gridScalarSetters: Record<string, (value: number) => void> = {
       "grid-rotation": setGridRotation,
       "grid-thickness": setGridLineThickness,
@@ -333,7 +362,7 @@ export default function BottomControlDeck({
   }
 
   function formatAxisValue(value: number, axis: BottomControlAxis) {
-    return `${formatSigFigs(value)}${axis.unit ?? ""}`;
+    return formatValueWithUnit(value, axis.unit, axis.displayScale);
   }
 
   function getControlValue(
@@ -394,6 +423,10 @@ export default function BottomControlDeck({
       setGridMode("line");
       return;
     }
+    if (control.id === "image-zoom") {
+      setImageZoom(IMAGE_ADJUSTMENT_CONFIG.zoom.neutral);
+      return;
+    }
     if (control.id === "grid-color") {
       setGridColor(gridColorFromHueLightness(
         GRID_COLOR_PICKER_CONFIG.defaultHue,
@@ -428,8 +461,13 @@ export default function BottomControlDeck({
       setGridPhaseY(0);
       return;
     }
+    if (control.id === "page-size") {
+      setPaperSize(DEFAULT_WIDTH_IN, DEFAULT_HEIGHT_IN);
+      return;
+    }
     const gridScalarResets: Record<string, () => void> = {
       "grid-scale": () => setGridSizeIn(1),
+      "grid-zoom": () => setGridSizeIn(1),
       "grid-rotation": () => setGridRotation(0),
       "grid-iso": () => setGridPerspectiveAngle(0),
       "grid-thickness": () => setGridLineThickness(1),
@@ -629,7 +667,9 @@ export default function BottomControlDeck({
       <DeckPane
         title={touchPadPaneTitle}
         contentPadding="0"
-        preservePaneShadow
+        scrollable={false}
+        flat
+        attachedTitleRail
       >
         {activeControl?.requiresImage && !hasImage ? (
           <p style={placeholderStyle}>
@@ -666,6 +706,10 @@ export default function BottomControlDeck({
             constraintAspectRatio={
               activeControl.id === "grid-scale"
                 ? printedWidthIn / printedHeightIn
+                : activeControl.id === "page-size" &&
+                    maintainAspectRatio &&
+                    imageAspectRatio
+                  ? imageAspectRatio
                 : undefined
             }
             resetValue={

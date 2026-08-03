@@ -87,7 +87,7 @@ export function useSlicerState() {
   const [gridPerspectiveAngle, setGridPerspectiveAngle] = useState<number>(0);
 
   const [gridColor, setGridColor] = useState<GridColor>("black");
-  const [sliceSize, setSliceSize] = useState<SliceSize>("8x10");
+  const [sliceSize, setSliceSize] = useState<SliceSize>("8x10.5");
   const [sliceOrientation, setSliceOrientation] =
     useState<SliceOrientation>("portrait");
   const [gridSizeIn, setGridSizeIn] = useState<GridSize>(1);
@@ -230,8 +230,12 @@ export function useSlicerState() {
     setPrintedHeightIn(nextHeight);
   }
 
-  function handleAspectRatioToggle(e: React.ChangeEvent<HTMLInputElement>) {
-    const checked = e.target.checked;
+  function setPaperSize(width: number, height: number) {
+    setPrintedWidthIn(clamp(roundToTenth(width), MIN_SIZE_IN, MAX_SIZE_IN));
+    setPrintedHeightIn(clamp(roundToTenth(height), MIN_SIZE_IN, MAX_SIZE_IN));
+  }
+
+  function updateMaintainAspectRatio(checked: boolean) {
     setMaintainAspectRatio(checked);
 
     if (checked && imageAspectRatio) {
@@ -247,6 +251,10 @@ export function useSlicerState() {
       setPrintedHeightIn(nextHeight);
       setPrintedWidthIn(adjustedWidth);
     }
+  }
+
+  function handleAspectRatioToggle(e: React.ChangeEvent<HTMLInputElement>) {
+    updateMaintainAspectRatio(e.target.checked);
   }
 
   const sliceEstimate = useMemo(
@@ -391,7 +399,7 @@ export function useSlicerState() {
     try {
       const projectBlob = await buildCurrentProjectBlob();
       const thumbnailBlob = imageBlob
-        ? await createProjectThumbnail(imageBlob)
+        ? await createProjectThumbnail(imageBlob, imageAdjustments)
         : undefined;
       const saved = await saveLocalProject(
         projectBlob,
@@ -426,7 +434,9 @@ export function useSlicerState() {
       setGridPhaseX(settings.gridPhaseX);
       setGridPhaseY(settings.gridPhaseY);
       setGridLineThickness(settings.gridLineThickness);
-      setSliceSize(settings.sliceSize);
+      setSliceSize(
+        settings.sliceSize === "8x10" ? "8x10.5" : settings.sliceSize,
+      );
       setSliceOrientation(settings.sliceOrientation);
       setImageAdjustments(normalizeImageAdjustments(settings.imageAdjustments));
       setImageZoom(settings.imageZoom);
@@ -444,7 +454,10 @@ export function useSlicerState() {
 
     try {
       const opened = await applyOpenedProject(file);
-      const thumbnailBlob = await createProjectThumbnail(opened.imageBlob);
+      const thumbnailBlob = await createProjectThumbnail(
+        opened.imageBlob,
+        normalizeImageAdjustments(opened.settings.imageAdjustments),
+      );
       const imported = await saveLocalProject(
         file,
         file.name.replace(/\.wmsts$/i, ""),
@@ -570,6 +583,8 @@ export function useSlicerState() {
     handleExportLocalProject,
     updateWidth,
     updateHeight,
+    setPaperSize,
+    updateMaintainAspectRatio,
     handleAspectRatioToggle,
     handleExportPdf,
 

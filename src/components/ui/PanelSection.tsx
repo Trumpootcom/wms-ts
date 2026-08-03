@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { theme } from "../../theme.ts";
+import { CONTROL_DISPLAY_CONFIG } from "../../config/controlDisplay.ts";
 
 type PanelSectionProps = {
   title: string;
@@ -8,6 +9,8 @@ type PanelSectionProps = {
   fillHeight?: boolean;
   marginBottom?: string;
   titlePlacement?: "top" | "rail";
+  railAttached?: boolean;
+  flat?: boolean;
 };
 
 function PanelSection({
@@ -17,18 +20,28 @@ function PanelSection({
   fillHeight = false,
   marginBottom,
   titlePlacement = "top",
+  railAttached = false,
+  flat = false,
 }: PanelSectionProps) {
   const usesTitleRail = titlePlacement === "rail";
+  const usesDetachedTitleRail = usesTitleRail && !railAttached;
 
   return (
     <div
       style={{
         position: "relative",
-        borderRadius: usesTitleRail ? 0 : "8px",
-        background: usesTitleRail ? "transparent" : theme.panel.background,
-        overflow: usesTitleRail ? "visible" : "hidden",
-        border: usesTitleRail ? 0 : `1px solid ${theme.panel.border}`,
-        boxShadow: usesTitleRail ? "none" : theme.panel.horizontalInsetShadow,
+        boxSizing: "border-box",
+        borderRadius: usesDetachedTitleRail ? 0 : "8px",
+        background: usesDetachedTitleRail
+          ? "transparent"
+          : theme.panel.background,
+        overflow: usesDetachedTitleRail ? "visible" : "hidden",
+        border: usesDetachedTitleRail || flat
+          ? 0
+          : `1px solid ${theme.panel.border}`,
+        boxShadow: usesTitleRail || flat
+          ? "none"
+          : theme.panel.horizontalInsetShadow,
         marginBottom,
         display: "grid",
         gridTemplateColumns: usesTitleRail ? "30px minmax(0, 1fr)" : undefined,
@@ -49,7 +62,13 @@ function PanelSection({
           position: "relative",
           zIndex: 1,
           fontWeight: 700,
-          padding: usesTitleRail ? "4px 4px 4px 0" : "6px 10px",
+          padding: usesTitleRail
+            ? railAttached
+              ? 0
+              : `${CONTROL_DISPLAY_CONFIG.controlPanePaddingTopPx}px ` +
+                `${CONTROL_DISPLAY_CONFIG.controlRailRightPaddingPx}px ` +
+                `${CONTROL_DISPLAY_CONFIG.controlPanePaddingBottomPx}px 0`
+            : "6px 10px",
           background: usesTitleRail
             ? "transparent"
             : theme.panel.headerBackground,
@@ -60,7 +79,9 @@ function PanelSection({
           borderBottom: usesTitleRail
             ? undefined
             : `1px solid ${theme.panel.headerBorder}`,
-          boxShadow: usesTitleRail ? "none" : theme.panel.headerInsetShadow,
+          boxShadow: usesTitleRail || flat
+            ? "none"
+            : theme.panel.headerInsetShadow,
           fontSize: "13px",
           color: theme.panel.text,
           display: usesTitleRail ? "grid" : undefined,
@@ -78,7 +99,8 @@ function PanelSection({
               justifyItems: "center",
               paddingTop: "7px",
               border: `1px solid ${theme.panel.headerBorder}`,
-              borderRadius: "8px 0 0 8px",
+              borderWidth: railAttached ? "0 1px 0 0" : "1px",
+              borderRadius: railAttached ? 0 : "8px 0 0 8px",
               background: theme.panel.headerBackground,
               boxSizing: "border-box",
             }}
@@ -86,11 +108,13 @@ function PanelSection({
             <span
               style={{
                 writingMode: "vertical-rl",
-                transform: "rotate(180deg) scaleX(1.2)",
+                transform: "rotate(180deg) scaleY(1)",
+                padding: "0 0 3px 0",
                 textTransform: "uppercase",
                 letterSpacing: "0.08em",
                 whiteSpace: "nowrap",
                 fontSize: "14.3px",
+                fontWeight: 900,
                 lineHeight: 1,
               }}
             >
@@ -105,7 +129,9 @@ function PanelSection({
           position: "relative",
           zIndex: 1,
           padding: bodyPadding,
-          boxShadow: usesTitleRail ? "none" : theme.panel.bodyInsetShadow,
+          boxShadow: usesTitleRail || flat
+            ? "none"
+            : theme.panel.bodyInsetShadow,
           minHeight: 0,
           minWidth: 0,
           boxSizing: "border-box",
@@ -126,7 +152,9 @@ function PanelSection({
         style={{
           position: "absolute",
           inset: 0,
-          borderRadius: usesTitleRail ? 0 : "8px",
+          borderRadius: usesDetachedTitleRail ? 0 : "8px",
+          border: flat ? `1px solid ${theme.panel.border}` : undefined,
+          boxSizing: "border-box",
           pointerEvents: "none",
           zIndex: 2,
         }}

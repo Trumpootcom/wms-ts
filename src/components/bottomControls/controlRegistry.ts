@@ -26,8 +26,10 @@ export type BottomControlAxis = {
   max: number;
   step: number;
   neutral: number;
+  origin?: number;
   direction?: "ascending" | "descending";
   unit?: string;
+  displayScale?: number;
   valueLabels?: readonly string[];
 };
 
@@ -39,7 +41,7 @@ export type BottomControlDefinition = {
   order: number;
   requiresImage?: boolean;
   description?: string;
-  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count";
+  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
   xAxis?: BottomControlAxis;
   yAxis?: BottomControlAxis;
 };
@@ -107,11 +109,20 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     requiresImage: true,
   },
   {
+    id: "image-zoom",
+    category: "image",
+    label: "Zoom",
+    kind: "slider",
+    order: 2,
+    requiresImage: true,
+    xAxis: { label: "Zoom", ...imageConfig.zoom, unit: "%" },
+  },
+  {
     id: "zoom-pan",
     category: "image",
-    label: "Zoom & Pan",
-    kind: "hybrid",
-    order: 2,
+    label: "Pan X · Pan Y",
+    kind: "vector",
+    order: 3,
     requiresImage: true,
     description: "Zoom uses a slider; Pan X and Pan Y use the touch pad.",
     xAxis: { label: "Pan X", ...imageConfig.pan, unit: "%" },
@@ -124,7 +135,7 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     kind: "vector",
     order: 3,
     requiresImage: true,
-    xAxis: { label: "Exposure", ...imageConfig.exposure },
+    xAxis: { label: "Exposure", ...imageConfig.exposure, unit: "EV" },
     yAxis: { label: "Contrast", ...imageConfig.contrast, direction: "descending", unit: "%" },
   },
   {
@@ -139,6 +150,7 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
       label: "Exposure",
       ...imageConfig.exposure,
       direction: "descending",
+      unit: "EV",
     },
   },
   {
@@ -188,8 +200,8 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     kind: "vector",
     order: 9,
     requiresImage: true,
-    xAxis: { label: "Tilt X", ...imageConfig.tilt },
-    yAxis: { label: "Tilt Y", ...imageConfig.tilt, direction: "descending" },
+    xAxis: { label: "Tilt X", ...imageConfig.tilt, displayScale: 100, unit: "%" },
+    yAxis: { label: "Tilt Y", ...imageConfig.tilt, direction: "descending", displayScale: 100, unit: "%" },
   },
   {
     id: "grid-type",
@@ -218,7 +230,7 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     order: 2,
     requiresImage: true,
     surface: "grid-style",
-    xAxis: { label: "Width", min: 1, max: 3, step: 0.5, neutral: 1 },
+    xAxis: { label: "Width", min: 1, max: 3, step: 0.5, neutral: 1, displayScale: 2, unit: "pt" },
     yAxis: {
       label: "Style",
       min: 0,
@@ -230,14 +242,23 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     },
   },
   {
+    id: "grid-zoom",
+    category: "grid",
+    label: "Zoom",
+    kind: "slider",
+    order: 2,
+    requiresImage: true,
+    xAxis: { label: "Zoom", min: 0.5, max: 1.5, step: 0.1, neutral: 1 },
+  },
+  {
     id: "grid-position",
     category: "grid",
     label: "Grid Position",
     kind: "vector",
     order: 2,
     requiresImage: true,
-    xAxis: { label: "X Offset", min: -1, max: 1, step: 0.01, neutral: 0 },
-    yAxis: { label: "Y Offset", min: -1, max: 1, step: 0.01, neutral: 0 },
+    xAxis: { label: "X Offset", min: -1, max: 1, step: 0.01, neutral: 0, displayScale: 100, unit: "%" },
+    yAxis: { label: "Y Offset", min: -1, max: 1, step: 0.01, neutral: 0, displayScale: 100, unit: "%" },
   },
   {
     id: "grid-scale",
@@ -247,8 +268,8 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     order: 3,
     requiresImage: true,
     surface: "grid-count",
-    xAxis: { label: "Width", min: GRID_CONTROL_CONFIG.count.minDimension, max: GRID_CONTROL_CONFIG.count.maxDimension, step: 0.001, neutral: DEFAULT_WIDTH_IN },
-    yAxis: { label: "Height", min: GRID_CONTROL_CONFIG.count.minDimension, max: GRID_CONTROL_CONFIG.count.maxDimension, step: 0.001, neutral: DEFAULT_HEIGHT_IN, direction: "descending" },
+    xAxis: { label: "C", min: GRID_CONTROL_CONFIG.count.minDimension, max: GRID_CONTROL_CONFIG.count.maxDimension, step: 0.001, neutral: DEFAULT_WIDTH_IN, unit: "sq" },
+    yAxis: { label: "R", min: GRID_CONTROL_CONFIG.count.minDimension, max: GRID_CONTROL_CONFIG.count.maxDimension, step: 0.001, neutral: DEFAULT_HEIGHT_IN, direction: "descending", unit: "sq" },
   },
   {
     id: "grid-rotation",
@@ -277,16 +298,17 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     kind: "slider",
     order: 6,
     requiresImage: true,
-    xAxis: { label: "Thickness", min: 1, max: 5, step: 0.1, neutral: 1 },
+    xAxis: { label: "Thickness", min: 1, max: 5, step: 0.1, neutral: 1, displayScale: 2, unit: "pt" },
   },
   {
     id: "page-size",
     category: "pdf",
-    label: "Map Size",
+    label: "Width · Height",
     kind: "vector",
     order: 0,
-    xAxis: { label: "Width", min: 8, max: 36, step: 0.1, neutral: DEFAULT_WIDTH_IN, unit: "in" },
-    yAxis: { label: "Height", min: 8, max: 36, step: 0.1, neutral: DEFAULT_HEIGHT_IN, direction: "descending", unit: "in" },
+    surface: "page-size",
+    xAxis: { label: "Width", min: 8, max: 36, step: 0.1, neutral: DEFAULT_WIDTH_IN, origin: 0, unit: "in" },
+    yAxis: { label: "Height", min: 8, max: 36, step: 0.1, neutral: DEFAULT_HEIGHT_IN, origin: 0, direction: "descending", unit: "in" },
   },
   {
     id: "maintain-aspect-ratio",

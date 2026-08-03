@@ -21,6 +21,17 @@ export function formatSigFigs(
   return String(Math.round(value / 10 ** -decimalPlaces) * 10 ** -decimalPlaces);
 }
 
+export function formatValueWithUnit(
+  value: number,
+  unit?: string,
+  displayScale = 1,
+): string {
+  const formatted = formatSigFigs(value * displayScale);
+  if (!unit) return formatted;
+  const tightUnit = unit === "%" || unit === "°" || unit === "′" || unit === "″";
+  return `${formatted}${tightUnit ? "" : " "}${unit}`;
+}
+
 export function formatInches(value: number): string {
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);

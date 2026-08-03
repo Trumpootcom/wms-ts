@@ -1,7 +1,11 @@
 import type { ImageAdjustments } from "../../slicer/types.ts";
+import { CONTROL_DISPLAY_CONFIG, CONTROL_PANE_BODY_PADDING } from "../../config/controlDisplay.ts";
 import { IMAGE_ADJUSTMENT_CONFIG as config } from "../../slicer/imageAdjustmentConfig.ts";
 import PanelSection from "../ui/PanelSection.tsx";
-import { DualValueControlRow } from "../ui/ValueControlRows.tsx";
+import {
+  DualValueControlRow,
+  SingleValueControlRow,
+} from "../ui/ValueControlRows.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
 
 type ImageControlsProps = SlicerControlsProps & {
@@ -75,8 +79,8 @@ export default function ImageControls({
   onSelectedControlChange,
 }: ImageControlsProps) {
   return (
-    <PanelSection title="Image" titlePlacement="rail" bodyPadding="4px 4px 4px 0">
-      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "4px", boxSizing: "border-box" }}>
+    <PanelSection title="Image" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING}>
+      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: `${CONTROL_DISPLAY_CONFIG.controlRowGapPx}px`, boxSizing: "border-box" }}>
         {PAIRS.map((pair) => {
           const selected = selectedControlId === pair.id;
           const disabled = !slicer.imageUrl;
@@ -110,6 +114,30 @@ export default function ImageControls({
             />
           );
         })}
+        <SingleValueControlRow
+          label="Zoom"
+          selected={selectedControlId === "image-zoom"}
+          disabled={!slicer.imageUrl}
+          onSelect={() => onSelectedControlChange("image-zoom")}
+          value={{
+            kind: "numeric",
+            label: "Zoom",
+            value: slicer.imageZoom,
+            neutral: config.zoom.neutral,
+            min: config.zoom.min,
+            max: config.zoom.max,
+            step: config.zoom.step,
+            onChange: slicer.setImageZoom,
+          }}
+        />
+        <DualValueControlRow
+          label="Pan X · Pan Y"
+          selected={selectedControlId === "zoom-pan"}
+          disabled={!slicer.imageUrl}
+          onSelect={() => onSelectedControlChange("zoom-pan")}
+          first={{ kind: "numeric", label: "Pan X", value: slicer.imageOffsetX, ...config.pan, onChange: slicer.setImageOffsetX }}
+          second={{ kind: "numeric", label: "Pan Y", value: slicer.imageOffsetY, ...config.pan, onChange: slicer.setImageOffsetY }}
+        />
       </div>
     </PanelSection>
   );

@@ -6,12 +6,15 @@ import {
   type PointerEvent,
 } from "react";
 import { theme } from "../../theme.ts";
-import { formatSigFigs, roundToSigFigs } from "../../utils/format.ts";
+import {
+  formatValueWithUnit,
+  roundToSigFigs,
+} from "../../utils/format.ts";
 import type { BottomControlAxis } from "./controlRegistry.ts";
 import {
-  GRID_LINE_PATTERN_CONFIG,
   GRID_LINE_STYLE_ORDER,
 } from "../../slicer/gridLinePatternConfig.ts";
+import GridStyleGlyph from "../ui/GridStyleGlyph.tsx";
 
 export type VectorTouchPadValue = {
   x?: number;
@@ -25,7 +28,7 @@ type VectorTouchPadProps = {
   value: VectorTouchPadValue;
   onChange: (value: VectorTouchPadValue) => void;
   onCommit?: (value: VectorTouchPadValue) => void;
-  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count";
+  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
   constraintAspectRatio?: number;
   resetValue?: VectorTouchPadValue;
 };
@@ -78,7 +81,7 @@ function formatAxisValue(value: number | undefined, axis: BottomControlAxis) {
     const index = Math.round((safeValue - axis.min) / axis.step);
     return axis.valueLabels[index] ?? String(safeValue);
   }
-  return `${formatSigFigs(safeValue)}${axis.unit ? ` ${axis.unit}` : ""}`;
+  return formatValueWithUnit(safeValue, axis.unit, axis.displayScale);
 }
 
 function cellProgress(value: number | undefined, axis: BottomControlAxis) {
@@ -176,6 +179,12 @@ export default function VectorTouchPad({
   const gridCountHeight = yAxis
     ? clamp(value.y ?? yAxis.neutral, 0, yAxis.max) / yAxis.max * surfaceSize.height
     : 0;
+  const pageWidth = xAxis
+    ? clamp(value.x ?? xAxis.neutral, 0, xAxis.max) / xAxis.max * surfaceSize.width
+    : 0;
+  const pageHeight = yAxis
+    ? clamp(value.y ?? yAxis.neutral, 0, yAxis.max) / yAxis.max * surfaceSize.height
+    : 0;
   const markerLeft = angularSurface
     ? Math.cos(cornerAngleRadians) * 92
     : singleAxis
@@ -192,12 +201,12 @@ export default function VectorTouchPad({
   const xOriginProgress = singleAxis
     ? 0.5
     : xAxis
-    ? progressFromValue(xAxis.neutral, xAxis)
+    ? progressFromValue(xAxis.origin ?? xAxis.neutral, xAxis)
     : 0.5;
   const yOriginProgress = singleAxis
     ? 1 - singleNeutralProgress
     : yAxis
-    ? progressFromValue(yAxis.neutral, yAxis)
+    ? progressFromValue(yAxis.origin ?? yAxis.neutral, yAxis)
     : 0.5;
 
   useEffect(() => {
@@ -296,6 +305,66 @@ export default function VectorTouchPad({
               : closest
           )
         : { x: projectedX, y: projectedY };
+      interactionValueRef.current = next;
+      onChange(next);
+      return;
+    }
+    if (surface === "page-size" && xAxis && yAxis) {
+      const snapIncrement = 0.5;
+      const snapHalfInch = (value: number, axis: BottomControlAxis) =>
+        clamp(
+          Math.round(value / snapIncrement) * snapIncrement,
+          axis.min,
+          axis.max,
+        );
+      const rawX = clamp(
+        ((event.clientX - rect.left) / rect.width) * xAxis.max,
+        xAxis.min,
+        xAxis.max,
+      );
+      const rawY = clamp(
+        ((rect.bottom - event.clientY) / rect.height) * yAxis.max,
+        yAxis.min,
+        yAxis.max,
+      );
+      let next = {
+        x: snapHalfInch(rawX, xAxis),
+        y: snapHalfInch(rawY, yAxis),
+      };
+
+      if (constraintAspectRatio) {
+        const directionX = constraintAspectRatio;
+        const projectedScale =
+          (rawX * directionX + rawY) /
+          (directionX * directionX + 1);
+        const minScale = Math.max(xAxis.min / directionX, yAxis.min);
+        const maxScale = Math.min(xAxis.max / directionX, yAxis.max);
+        const scale = clamp(projectedScale, minScale, maxScale);
+        const projectedX = directionX * scale;
+        const projectedY = scale;
+        const candidates = [
+          {
+            x: snapHalfInch(projectedX, xAxis),
+            y: snapHalfInch(projectedX, xAxis) / constraintAspectRatio,
+          },
+          {
+            x: snapHalfInch(projectedY, yAxis) * constraintAspectRatio,
+            y: snapHalfInch(projectedY, yAxis),
+          },
+        ].filter((candidate) =>
+          candidate.x >= xAxis.min && candidate.x <= xAxis.max &&
+          candidate.y >= yAxis.min && candidate.y <= yAxis.max
+        );
+
+        if (candidates.length > 0) {
+          next = candidates.reduce((closest, candidate) =>
+            Math.hypot(candidate.x - projectedX, candidate.y - projectedY) <
+                Math.hypot(closest.x - projectedX, closest.y - projectedY)
+              ? candidate
+              : closest
+          );
+        }
+      }
       interactionValueRef.current = next;
       onChange(next);
       return;
@@ -435,17 +504,15 @@ export default function VectorTouchPad({
           gridColumn: 1,
           gridRow: 1,
           minHeight: 0,
-          display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "center",
+          position: "relative",
           overflow: "hidden",
-          paddingBottom: "7px",
+          padding: 0,
           boxSizing: "border-box",
           borderRight: "1px solid hsl(42 16% 45% / 45%)",
           background:
             "linear-gradient(to bottom, hsl(45, 40%, 90%), hsl(45, 25%, 66%))",
           color: theme.panel.text,
-          fontSize: "12px",
+          fontSize: "19.2px",
           fontWeight: 700,
           fontVariantNumeric: "tabular-nums",
           textTransform: "uppercase",
@@ -453,18 +520,47 @@ export default function VectorTouchPad({
         }}
       >
         {displayYAxis && (
+          <>
           <span
             style={{
-              writingMode: "vertical-rl",
-              transform: "rotate(180deg)",
+              position: "absolute",
+              top: "7px",
+              left: "50%",
+              width: surface === "grid-style" ? "24px" : undefined,
+              height: surface === "grid-style" ? "18px" : undefined,
+              writingMode: surface === "grid-style" ? undefined : "vertical-rl",
+              transform: surface === "grid-style"
+                ? "translateX(-50%)"
+                : "translateX(-50%) rotate(180deg)",
             }}
           >
-            {displayYAxis.label}:{" "}
-            {formatAxisValue(
-              singleAxis ? value[singleAxis.key] : value.y,
-              displayYAxis,
-            )}
+            {surface === "grid-style" ? (
+              <GridStyleGlyph
+                styleId={GRID_LINE_STYLE_ORDER[
+                  Math.min(
+                    GRID_LINE_STYLE_ORDER.length - 1,
+                    Math.max(0, Math.round(value.y ?? displayYAxis.neutral)),
+                  )
+                ]}
+                lineWidth={value.x ?? xAxis?.neutral ?? 1}
+              />
+            ) : formatAxisValue(
+                singleAxis ? value[singleAxis.key] : value.y,
+                displayYAxis,
+              )}
           </span>
+          <span
+            style={{
+              position: "absolute",
+              bottom: "7px",
+              left: "50%",
+              writingMode: "vertical-rl",
+              transform: "translateX(-50%) rotate(180deg)",
+            }}
+          >
+            {displayYAxis.label}:
+          </span>
+          </>
         )}
       </div>
 
@@ -757,6 +853,71 @@ export default function VectorTouchPad({
             />
           </svg>
         )}
+        {surface === "page-size" && xAxis && yAxis && (
+          <svg
+            aria-hidden="true"
+            viewBox={`0 0 ${surfaceSize.width} ${surfaceSize.height}`}
+            preserveAspectRatio="none"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+          >
+            <defs>
+              <pattern
+                id="page-size-background"
+                width={surfaceSize.width / xAxis.max}
+                height={surfaceSize.height / yAxis.max}
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d={`M ${surfaceSize.width / xAxis.max} 0 L 0 0 0 ${surfaceSize.height / yAxis.max}`}
+                  fill="none"
+                  stroke="hsl(42 12% 38% / 24%)"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </pattern>
+              <pattern
+                id="page-size-active"
+                width={surfaceSize.width / xAxis.max}
+                height={surfaceSize.height / yAxis.max}
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d={`M ${surfaceSize.width / xAxis.max} 0 L 0 0 0 ${surfaceSize.height / yAxis.max}`}
+                  fill="none"
+                  stroke="hsl(42 25% 8% / 82%)"
+                  strokeWidth="1"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </pattern>
+            </defs>
+            <rect
+              x="0"
+              y="0"
+              width={surfaceSize.width}
+              height={surfaceSize.height}
+              fill="url(#page-size-background)"
+            />
+            <rect
+              x="0"
+              y={surfaceSize.height - pageHeight}
+              width={pageWidth}
+              height={pageHeight}
+              fill="url(#page-size-active)"
+              stroke="hsl(42 25% 8%)"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle
+              cx={pageWidth}
+              cy={surfaceSize.height - pageHeight}
+              r="4"
+              fill={theme.control.selectedBackground}
+              stroke={theme.control.selectedBorder}
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
         {surface === "grid-style" && (
           <div
             aria-hidden="true"
@@ -783,26 +944,9 @@ export default function VectorTouchPad({
                     background: "hsl(42 12% 88% / 45%)",
                   }}
                 >
-                  {styleId !== "none" && (
-                    <svg width="88%" height="70%" viewBox="0 0 64 20" preserveAspectRatio="none">
-                      {styleId === "corners" ? (
-                        <>
-                          <line x1="24" y1="10" x2="40" y2="10" stroke="hsl(42 25% 18%)" strokeWidth={width} />
-                          <line x1="32" y1="2" x2="32" y2="18" stroke="hsl(42 25% 18%)" strokeWidth={width} />
-                        </>
-                      ) : (
-                        <line
-                          x1="0"
-                          y1="10"
-                          x2="64"
-                          y2="10"
-                          stroke="hsl(42 25% 18%)"
-                          strokeWidth={width}
-                          strokeDasharray={GRID_LINE_PATTERN_CONFIG[styleId].join(" ")}
-                        />
-                      )}
-                    </svg>
-                  )}
+                  <span style={{ width: "88%", height: "70%", color: "hsl(42 25% 18%)" }}>
+                    <GridStyleGlyph styleId={styleId} lineWidth={width} />
+                  </span>
                 </span>
               )),
             )}
@@ -872,7 +1016,7 @@ export default function VectorTouchPad({
             }}
           />
         )}
-        {!angularSurface && surface !== "grid-count" && <span
+        {!angularSurface && surface !== "grid-count" && surface !== "page-size" && <span
           aria-hidden="true"
           style={{
             position: "absolute",
@@ -947,18 +1091,18 @@ export default function VectorTouchPad({
           gridColumn: 2,
           gridRow: 2,
           minWidth: 0,
-          display: "grid",
+          display: "flex",
           alignItems: "center",
-          justifyItems: "start",
+          justifyContent: "space-between",
           overflow: "hidden",
-          paddingLeft: "7px",
+          padding: "0 7px",
           boxSizing: "border-box",
           borderTop: "1px solid hsl(42 16% 45% / 45%)",
           background:
             "linear-gradient(to left, hsl(45, 40%, 90%), hsl(45, 25%, 66%))",
 
           color: theme.panel.text,
-          fontSize: "12px",
+          fontSize: "19.2px",
           fontWeight: 700,
           fontVariantNumeric: "tabular-nums",
           textTransform: "uppercase",
@@ -966,13 +1110,15 @@ export default function VectorTouchPad({
         }}
       >
         {displayXAxis && (
+          <>
+          <span>{displayXAxis.label}:</span>
           <span>
-            {displayXAxis.label}:{" "}
             {formatAxisValue(
               singleAxis ? value[singleAxis.key] : value.x,
               displayXAxis,
             )}
           </span>
+          </>
         )}
       </div>
     </div>

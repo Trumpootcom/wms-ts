@@ -265,25 +265,27 @@ function App() {
       <main
         style={{
           display: "grid",
-          gridTemplateColumns: "340px minmax(0, 1fr)",
-          gap: "8px",
+          gridTemplateColumns: "356px minmax(0, 1fr)",
+          gridTemplateRows: "minmax(0, 1fr)",
+          gap: 0,
           height: "100%",
           minHeight: 0,
           minWidth: 0,
           overflow: "hidden",
-          padding: "8px", 
+          padding: 0,
           boxSizing: "border-box",
         }}
       >
         <div
           style={{
             display: "grid",
-            gridTemplateRows: "minmax(0, 1fr) 369px",
+            gridTemplateRows: "minmax(0, 1fr) 310px",
             gap: "8px",
             minHeight: 0,
             minWidth: 0,
             boxSizing: "border-box",
             overflow: "hidden",
+            padding: "8px",
           }}
         >
           <ControlPanel
@@ -308,6 +310,8 @@ function App() {
             gridColor={slicer.gridColor}
             printedWidthIn={slicer.printedWidthIn}
             printedHeightIn={slicer.printedHeightIn}
+            maintainAspectRatio={slicer.maintainAspectRatio}
+            imageAspectRatio={slicer.imageAspectRatio}
             gridSizeIn={slicer.gridSizeIn}
             gridRotation={slicer.gridRotation}
             gridPerspectiveAngle={slicer.gridPerspectiveAngle}
@@ -322,6 +326,7 @@ function App() {
             setGridLineThickness={slicer.setGridLineThickness}
             setGridPhaseX={slicer.setGridPhaseX}
             setGridPhaseY={slicer.setGridPhaseY}
+            setPaperSize={slicer.setPaperSize}
           />
         </div>
 
@@ -354,6 +359,7 @@ function App() {
           setGridSizeIn={slicer.setGridSizeIn}
           setGridPhaseX={slicer.setGridPhaseX}
           setGridPhaseY={slicer.setGridPhaseY}
+          setPaperSize={slicer.setPaperSize}
         />
       </main>
       )}

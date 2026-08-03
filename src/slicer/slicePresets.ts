@@ -40,7 +40,7 @@ export const SLICE_PRESETS: Record<SliceSize, SlicePreset> = {
   },
   "8x10.5": {
     id: "8x10.5",
-    label: "8 x 10.5",
+    label: "Letter",
     paper: {
       presetId: "letter",
       widthIn: 8.5,
@@ -77,7 +77,7 @@ export const SLICE_PRESETS: Record<SliceSize, SlicePreset> = {
 };
 
 export function getSlicePreset(sliceSize: SliceSize): SlicePreset {
-  return SLICE_PRESETS[sliceSize] ?? SLICE_PRESETS["8x10"];
+  return SLICE_PRESETS[sliceSize] ?? SLICE_PRESETS["8x10.5"];
 }
 
 export function getSliceContentBox(

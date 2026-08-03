@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { theme } from "../../theme.ts";
+import { CONTROL_PANE_BODY_PADDING } from "../../config/controlDisplay.ts";
 import PanelSection from "../ui/PanelSection.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
 import ProjectThumbnail from "./ProjectThumbnail.tsx";
@@ -96,7 +97,7 @@ export default function ProjectsPane({ slicer }: SlicerControlsProps) {
 
   return (
     <div style={{ height: "390px", minHeight: "390px" }}>
-    <PanelSection title="Projects" titlePlacement="rail" bodyPadding="4px 4px 4px 0" fillHeight>
+    <PanelSection title="Projects" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} fillHeight>
       <div style={{ minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }}>
       <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
         <button

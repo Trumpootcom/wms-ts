@@ -1,30 +1,84 @@
 import { DEFAULT_HEIGHT_IN, DEFAULT_WIDTH_IN } from "../../slicer/defaults.ts";
-import { theme } from "../../theme.ts";
-import LabeledSegmentedControl from "../ui/LabeledSegmentedControl.tsx";
-import NumberWithSlider from "../ui/NumberWithSlider.tsx";
+import { CONTROL_DISPLAY_CONFIG, CONTROL_PANE_BODY_PADDING } from "../../config/controlDisplay.ts";
 import PanelSection from "../ui/PanelSection.tsx";
+import {
+  CycleValueControlRow,
+  DualValueControlRow,
+} from "../ui/ValueControlRows.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
 
-export default function OutputControls({ slicer }: SlicerControlsProps) {
+type OutputControlsProps = SlicerControlsProps & {
+  selectedControlId: string;
+  onSelectedControlChange: (controlId: string) => void;
+};
+
+export default function OutputControls({
+  slicer,
+  selectedControlId,
+  onSelectedControlChange,
+}: OutputControlsProps) {
   return (
-    <PanelSection title="Output" titlePlacement="rail" bodyPadding="4px 4px 4px 0">
-      <NumberWithSlider label="Width" value={slicer.printedWidthIn} min={8} max={36} defaultValue={DEFAULT_WIDTH_IN} onChange={slicer.updateWidth} />
-      <NumberWithSlider label="Height" value={slicer.printedHeightIn} min={8} max={36} defaultValue={DEFAULT_HEIGHT_IN} onChange={slicer.updateHeight} />
-      <div style={{ marginBottom: "20px" }}>
-        <label style={{ display: "flex", alignItems: "center", gap: "8px", color: slicer.imageAspectRatio ? theme.control.labelText : theme.control.disabledText, opacity: slicer.imageAspectRatio ? 1 : 0.6 }}>
-          <input type="checkbox" checked={slicer.maintainAspectRatio} disabled={!slicer.imageAspectRatio} onChange={slicer.handleAspectRatioToggle} style={{ accentColor: theme.control.checkboxAccent }} />
-          Maintain aspect ratio
-        </label>
+    <PanelSection title="Output" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING}>
+      <div style={{ display: "grid", gap: `${CONTROL_DISPLAY_CONFIG.controlRowGapPx}px` }}>
+      <DualValueControlRow
+        label="Width · Height"
+        selected={selectedControlId === "page-size"}
+        disabled={false}
+        onSelect={() => onSelectedControlChange("page-size")}
+        onReset={() => slicer.setPaperSize(DEFAULT_WIDTH_IN, DEFAULT_HEIGHT_IN)}
+        first={{
+          kind: "numeric",
+          label: "Width (in)",
+          value: slicer.printedWidthIn,
+          neutral: DEFAULT_WIDTH_IN,
+          min: 8,
+          max: 36,
+          step: 0.1,
+          onChange: slicer.updateWidth,
+        }}
+        second={{
+          kind: "numeric",
+          label: "Height (in)",
+          value: slicer.printedHeightIn,
+          neutral: DEFAULT_HEIGHT_IN,
+          min: 8,
+          max: 36,
+          step: 0.1,
+          onChange: slicer.updateHeight,
+        }}
+      />
+      <CycleValueControlRow
+        label="Maintain Aspect Ratio"
+        disabled={!slicer.imageAspectRatio}
+        value={slicer.maintainAspectRatio ? "true" : "false"}
+        defaultValue="false"
+        onChange={(value) => slicer.updateMaintainAspectRatio(value === "true")}
+        options={[
+          { value: "false", label: "False" },
+          { value: "true", label: "True" },
+        ]}
+      />
+      <CycleValueControlRow
+        label="Paper Size"
+        value={slicer.sliceSize}
+        defaultValue="8x10.5"
+        onChange={slicer.setSliceSize}
+        options={[
+          { value: "8x10.5", label: "Letter" },
+          { value: "ledger", label: "Ledger" },
+        ]}
+      />
+      <CycleValueControlRow
+        label="Orientation"
+        value={slicer.sliceOrientation}
+        defaultValue="portrait"
+        onChange={slicer.setSliceOrientation}
+        options={[
+          { value: "portrait", label: "Portrait" },
+          { value: "landscape", label: "Landscape" },
+        ]}
+      />
       </div>
-      <LabeledSegmentedControl label="Orient" value={slicer.sliceOrientation} onChange={slicer.setSliceOrientation} options={[
-        { value: "portrait", title: "Portrait" },
-        { value: "landscape", title: "Landscape" },
-      ]} />
-      <LabeledSegmentedControl label="Slicer" value={slicer.sliceSize} onChange={slicer.setSliceSize} options={[
-        { value: "8x10", title: "8 x 10" },
-        { value: "8x10.5", title: "8 x 10.5" },
-        { value: "ledger", title: "Ledger" },
-      ]} />
     </PanelSection>
   );
 }

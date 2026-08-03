@@ -33,12 +33,12 @@ export const GRID_LINE_STYLE_ORDER = [
 ] as const;
 
 export const GRID_LINE_STYLE_LABELS = [
-  "Solid",
-  "D-1/2",
-  "D-1/3",
-  "D-1/4",
-  "D-1/8",
-  "Corners",
+  "—",
+  "1/4",
+  "1/6",
+  "1/8",
+  "1/16",
+  "╋",
   "None",
 ] as const;
 

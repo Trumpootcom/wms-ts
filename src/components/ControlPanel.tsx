@@ -38,7 +38,11 @@ function ControlPanel({
         selectedControlId={selectedImageControlId}
         onSelectedControlChange={onSelectedImageControlChange}
       />
-      <OutputControls slicer={slicer} />
+      <OutputControls
+        slicer={slicer}
+        selectedControlId={selectedImageControlId}
+        onSelectedControlChange={onSelectedImageControlChange}
+      />
     </aside>
   );
 }

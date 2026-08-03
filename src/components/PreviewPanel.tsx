@@ -11,12 +11,13 @@ import type {
 } from "../slicer/types.ts";
 import { buildImageViewRect } from "../slicer/imageView.ts";
 import { drawAdjustedSliceToCanvas } from "../slicer/imageAdjustments.ts";
+import { PREVIEW_LAYOUT_CONFIG } from "../config/previewLayoutConfig.ts";
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
+import { MAX_SIZE_IN, MIN_SIZE_IN } from "../slicer/defaults.ts";
 import { getTileConfig } from "../slicer/math.ts";
 import { theme } from "../theme.ts";
 import { formatSigFigs } from "../utils/format.ts";
 import SvgGridLayer from "./ui/SvgGridLayer";
-import PanelSection from "./ui/PanelSection.tsx";
 
 type SourceSizeReport = {
   sourceWidthIn: number;
@@ -54,12 +55,15 @@ type PreviewPanelProps = {
   setGridSizeIn: (value: GridSize) => void;
   setGridPhaseX: (value: number) => void;
   setGridPhaseY: (value: number) => void;
+  setPaperSize: (width: number, height: number) => void;
   hideGestureGuidance?: boolean;
-  touchInteractionMode?: "image" | "grid";
+  touchInteractionMode?: "image" | "grid" | "paper";
 };
 
+type PreviewInteractionMode = "image" | "grid" | "paper";
+
 type DragStart = {
-  mode: "image" | "grid";
+  mode: PreviewInteractionMode;
   pointerId: number;
   x: number;
   y: number;
@@ -70,10 +74,12 @@ type DragStart = {
 };
 
 type PinchStart = {
-  mode: "image" | "grid";
+  mode: PreviewInteractionMode;
   distance: number;
   imageZoom: number;
   gridSizeIn: number;
+  printedWidthIn: number;
+  printedHeightIn: number;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -110,11 +116,10 @@ function PreviewPanel({
   setGridSizeIn,
   setGridPhaseX,
   setGridPhaseY,
+  setPaperSize,
   hideGestureGuidance = false,
   touchInteractionMode = "image",
 }: PreviewPanelProps) {
-  const previewPaddingPx = 5;
-  const previewBorderPx = 1;
 
   const previewMeasureRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<DragStart | null>(null);
@@ -125,7 +130,7 @@ function PreviewPanel({
     sourceUrl: string;
     image: HTMLImageElement;
   } | null>(null);
-  const [touchMode, setTouchMode] = useState<"image" | "grid">(
+  const [touchMode, setTouchMode] = useState<PreviewInteractionMode>(
     touchInteractionMode,
   );
   const [previewStage, setPreviewStage] = useState({ width: 1, height: 1 });
@@ -151,14 +156,8 @@ function PreviewPanel({
     if (!node) return;
 
     const updateSize = () => {
-      const nextWidth = Math.max(
-        node.clientWidth - previewPaddingPx * 2 - previewBorderPx * 2,
-        1
-      );
-      const nextHeight = Math.max(
-        node.clientHeight - previewPaddingPx * 2 - previewBorderPx * 2,
-        1
-      );
+      const nextWidth = Math.max(node.clientWidth, 1);
+      const nextHeight = Math.max(node.clientHeight, 1);
 
       setPreviewStage((prev) => {
         if (prev.width === nextWidth && prev.height === nextHeight) {
@@ -174,14 +173,21 @@ function PreviewPanel({
 
     updateSize();
 
+    const animationFrame = window.requestAnimationFrame(updateSize);
+
     const observer = new ResizeObserver(() => {
       updateSize();
     });
 
     observer.observe(node);
+    window.addEventListener("resize", updateSize);
 
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      window.removeEventListener("resize", updateSize);
+      observer.disconnect();
+    };
+  }, [imageUrl]);
 
   const sliceLineColor =
     gridColor === "black"
@@ -204,8 +210,8 @@ function PreviewPanel({
     frameWidthPx = frameHeightPx * stageAspect;
   }
 
-  frameWidthPx = Math.floor(frameWidthPx);
-  frameHeightPx = Math.floor(frameHeightPx);
+  frameWidthPx = Math.max(1, Math.floor(frameWidthPx));
+  frameHeightPx = Math.max(1, Math.floor(frameHeightPx));
 
   let previewImageStyle: CSSProperties = {
     width: "100%",
@@ -297,9 +303,19 @@ function PreviewPanel({
   function handlePreviewWheel(e: WheelEvent<HTMLDivElement>) {
     e.preventDefault();
 
-    if (e.altKey) {
+    const interactionMode: PreviewInteractionMode = e.altKey
+      ? "grid"
+      : touchMode;
+
+    if (interactionMode === "grid") {
       const gridStep = e.deltaY < 0 ? 0.1 : -0.1;
       setGridSizeIn(roundToTenth(clamp(gridSizeIn + gridStep, 0.5, 1.5)));
+      return;
+    }
+
+    if (interactionMode === "paper") {
+      const factor = e.shiftKey ? 1.15 : 1.05;
+      scalePaper(e.deltaY < 0 ? factor : 1 / factor);
       return;
     }
 
@@ -316,17 +332,32 @@ function PreviewPanel({
     ));
   }
 
+  function scalePaper(requestedScale: number) {
+    const minimumScale = Math.max(
+      MIN_SIZE_IN / printedWidthIn,
+      MIN_SIZE_IN / printedHeightIn,
+    );
+    const maximumScale = Math.min(
+      MAX_SIZE_IN / printedWidthIn,
+      MAX_SIZE_IN / printedHeightIn,
+    );
+    const scale = clamp(requestedScale, minimumScale, maximumScale);
+    setPaperSize(
+      printedWidthIn * scale,
+      printedHeightIn * scale,
+    );
+  }
+
   function handleImagePointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (!imageUrl && !e.altKey) return;
+    const interactionMode: PreviewInteractionMode = e.altKey
+      ? "grid"
+      : touchMode;
+    if (!imageUrl && interactionMode !== "paper") return;
 
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
 
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const interactionMode = e.altKey
-      ? "grid"
-      : touchMode;
-
     if (activePointersRef.current.size === 2) {
       const [first, second] = [...activePointersRef.current.values()];
       pinchStartRef.current = {
@@ -334,6 +365,8 @@ function PreviewPanel({
         distance: Math.max(Math.hypot(second.x - first.x, second.y - first.y), 1),
         imageZoom,
         gridSizeIn,
+        printedWidthIn,
+        printedHeightIn,
       };
       dragStartRef.current = null;
       return;
@@ -365,6 +398,20 @@ function PreviewPanel({
         setGridSizeIn(
           (Math.round(clamp(pinchStart.gridSizeIn * scale, 0.5, 1.5) * 100) /
             100) as GridSize,
+        );
+      } else if (pinchStart.mode === "paper") {
+        const minimumScale = Math.max(
+          MIN_SIZE_IN / pinchStart.printedWidthIn,
+          MIN_SIZE_IN / pinchStart.printedHeightIn,
+        );
+        const maximumScale = Math.min(
+          MAX_SIZE_IN / pinchStart.printedWidthIn,
+          MAX_SIZE_IN / pinchStart.printedHeightIn,
+        );
+        const paperScale = clamp(scale, minimumScale, maximumScale);
+        setPaperSize(
+          pinchStart.printedWidthIn * paperScale,
+          pinchStart.printedHeightIn * paperScale,
         );
       } else if (imageUrl) {
         setImageZoom(clamp(
@@ -403,6 +450,8 @@ function PreviewPanel({
       return;
     }
 
+    if (dragStart.mode === "paper") return;
+
     setImageOffsetX(
       clamp(dragStart.imageOffsetX - deltaX * imagePanScaleX, -100, 100),
     );
@@ -422,37 +471,52 @@ function PreviewPanel({
   return (
     <div
       style={{
+        width: "100%",
         height: "100%",
         minHeight: 0,
         minWidth: 0,
+        overflow: "hidden",
         display: "grid",
+        padding: `${PREVIEW_LAYOUT_CONFIG.paddingTopPx}px ${PREVIEW_LAYOUT_CONFIG.paddingLeftRightPx}px ${PREVIEW_LAYOUT_CONFIG.paddingBottomPx}px`,
+        border: 0,
+        borderLeft: `1px solid ${theme.preview.border}`,
+        background: theme.preview.surface,
+        boxShadow: "inset 9px 0 10px -10px hsl(42 25% 8% / 70%)",
+        boxSizing: "border-box",
       }}
+      onWheel={handlePreviewWheel}
     >
-      <PanelSection title="Preview" bodyPadding="0px" fillHeight>
         <div
           ref={previewMeasureRef}
           style={{
-            height: "100%",
-            width: "100%",
+            alignSelf: "stretch",
+            justifySelf: "stretch",
             minHeight: 0,
             minWidth: 0,
-            padding: `${previewPaddingPx}px`,
-            border: `${previewBorderPx}px solid ${theme.preview.border}`,
-            background: theme.preview.surface,
             display: "grid",
             placeItems: "center",
-            overflow: "hidden",
+            overflow: "visible",
             boxSizing: "border-box",
             overscrollBehavior: "contain",
             position: "relative",
           }}
-          onWheel={handlePreviewWheel}
         >
+          <div
+            style={{
+              position: "absolute",
+              top: `${-PREVIEW_LAYOUT_CONFIG.paddingTopPx}px`,
+              right: `${-PREVIEW_LAYOUT_CONFIG.paddingLeftRightPx}px`,
+              bottom: `${-PREVIEW_LAYOUT_CONFIG.paddingBottomPx}px`,
+              left: `${-PREVIEW_LAYOUT_CONFIG.paddingLeftRightPx}px`,
+              zIndex: 1,
+              pointerEvents: "none",
+            }}
+          >
           <div
             aria-live="polite"
             style={{
               position: "absolute",
-              top: "8px",
+              top: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
               left: "50%",
               zIndex: 6,
               transform: "translateX(-50%)",
@@ -480,33 +544,78 @@ function PreviewPanel({
             <span>GRID SIZE: {formatSigFigs(gridSizeIn)}&quot;</span>
           </div>
 
-          <fieldset
-            className="mobile-touch-mode"
-            aria-label="Preview zoom and pan target"
+          <nav
+            aria-label="Preview interaction target"
+            style={{
+              position: "absolute",
+              bottom: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
+              left: "50%",
+              zIndex: 7,
+              transform: "translateX(-50%)",
+              display: "flex",
+              pointerEvents: "auto",
+              gap: "4px",
+              padding: "4px",
+              borderRadius: "8px",
+              background: "hsl(42 20% 15% / 48%)",
+            }}
           >
-            <legend>Zoom/Pan:</legend>
-            {(["image", "grid"] as const).map((mode) => (
-              <label
-                key={mode}
-                data-selected={touchMode === mode ? "true" : "false"}
-              >
-                <input
-                  type="radio"
-                  name="preview-touch-mode"
-                  value={mode}
-                  checked={touchMode === mode}
-                  onChange={() => setTouchMode(mode)}
-                />
-                {mode === "image" ? "Image" : "Grid"}
-              </label>
-            ))}
-          </fieldset>
+            {(["image", "grid", "paper"] as const).map((mode) => {
+              const selected = touchMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={`${mode} zoom and pan mode`}
+                  title={`${mode.charAt(0).toUpperCase() + mode.slice(1)} mode`}
+                  onClick={() => setTouchMode(mode)}
+                  style={{
+                    width: "48px",
+                    height: "42px",
+                    display: "grid",
+                    gridTemplateRows: "26px auto",
+                    placeItems: "center",
+                    padding: "3px 4px",
+                    border: `1px solid ${selected ? theme.control.selectedBorder : "hsl(0 0% 100% / 55%)"}`,
+                    borderRadius: "6px",
+                    background: selected
+                      ? theme.control.selectedBackground
+                      : "hsl(42 25% 92% / 86%)",
+                    color: "hsl(42 25% 8%)",
+                    boxShadow: "none",
+                    cursor: "pointer",
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
+                    {mode === "image" ? (
+                      <>
+                        <rect x="2.5" y="3.5" width="19" height="17" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                        <circle cx="7.5" cy="8.5" r="2.2" fill="currentColor" />
+                        <path d="M4.5 18l5.2-5.5 3.2 3.1 4.2-5 4.4 4.6V18z" fill="currentColor" />
+                      </>
+                    ) : mode === "grid" ? (
+                      <>
+                        <rect x="3" y="3" width="18" height="18" rx="1" fill="none" stroke="currentColor" strokeWidth="2" />
+                        <path d="M9 3v18M15 3v18M3 9h18M3 15h18" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                      </>
+                    ) : (
+                      <path d="M6 2.5h8l4 4V21.5H6zM14 2.5v4h4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                    )}
+                  </svg>
+                  <span style={{ fontSize: "8px", fontWeight: 800, lineHeight: 1 }}>
+                    {mode.toUpperCase()}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
 
           {!hideGestureGuidance && <div className="preview-gesture-guidance"
             style={{
               position: "absolute",
-              top: "8px",
-              left: "8px",
+              top: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
+              left: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
               zIndex: 4,
               padding: "4px 8px",
               borderRadius: "4px",
@@ -541,8 +650,8 @@ function PreviewPanel({
           {!hideGestureGuidance && <div className="preview-gesture-guidance"
             style={{
               position: "absolute",
-              top: "8px",
-              right: "8px",
+              top: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
+              right: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
               zIndex: 4,
               padding: "4px 8px",
               borderRadius: "4px",
@@ -572,6 +681,14 @@ function PreviewPanel({
             </div>
           </div>}
 
+          </div>
+          <div
+            style={{
+              position: "relative",
+              width: `${frameWidthPx}px`,
+              height: `${frameHeightPx}px`,
+            }}
+          >
           <div
             id="mapStage"
             onPointerDown={handleImagePointerDown}
@@ -580,29 +697,30 @@ function PreviewPanel({
             onPointerCancel={stopImageDrag}
             style={{
               position: "relative",
-              width: `${frameWidthPx}px`,
-              height: `${frameHeightPx}px`,
+              width: "100%",
+              height: "100%",
               border: `1px solid ${theme.preview.border}`,
+              boxSizing: "border-box",
               background: theme.preview.surface,
               boxShadow: `0 1px 4px ${theme.preview.shadow}`,
               overflow: "hidden",
-              flexShrink: 0,
               cursor: imageUrl ? "move" : "default",
               touchAction: "none",
               userSelect: "none",
             }}
           >
+          <div
+            id="image"
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              overflow: "hidden",
+            }}
+          >
             {imageUrl ? (
-              <div
-                id="image"
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  overflow: "hidden",
-                }}
-              >
+              <>
                 <canvas
                   ref={adjustedPreviewCanvasRef}
                   role="img"
@@ -642,7 +760,7 @@ function PreviewPanel({
                     backgroundRepeat: "repeat",
                   }}
                 />
-              </div>
+              </>
             ) : (
               <div
                 style={{
@@ -661,8 +779,9 @@ function PreviewPanel({
               </div>
             )}
           </div>
+          </div>
+          </div>
         </div>
-      </PanelSection>
     </div>
   );
 }

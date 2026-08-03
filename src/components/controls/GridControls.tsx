@@ -4,14 +4,17 @@ import {
   gridColorToHueLightness,
   resolveGridColor,
 } from "../../slicer/gridConstants.ts";
+import { CONTROL_DISPLAY_CONFIG, CONTROL_PANE_BODY_PADDING } from "../../config/controlDisplay.ts";
 import {
   GRID_LINE_STYLE_LABELS,
+  GRID_LINE_STYLE_ORDER,
   gridModeFromStyleIndex,
   styleIndexFromGridMode,
 } from "../../slicer/gridLinePatternConfig.ts";
 import { theme } from "../../theme.ts";
 import PanelSection from "../ui/PanelSection.tsx";
 import ControlRowShell from "../ui/ControlRowShell.tsx";
+import GridStyleGlyph from "../ui/GridStyleGlyph.tsx";
 import { DualValueControlRow } from "../ui/ValueControlRows.tsx";
 import { SingleValueControlRow } from "../ui/ValueControlRows.tsx";
 import { getBottomControl } from "../bottomControls/controlRegistry.ts";
@@ -46,8 +49,8 @@ export default function GridControls({
   const gridCountYAxis = gridCountControl?.yAxis;
 
   return (
-    <PanelSection title="Grid" titlePlacement="rail" bodyPadding="4px 4px 4px 0">
-      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "4px", boxSizing: "border-box" }}>
+    <PanelSection title="Grid" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING}>
+      <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: `${CONTROL_DISPLAY_CONFIG.controlRowGapPx}px`, boxSizing: "border-box" }}>
       {widthAxis && styleAxis && <DualValueControlRow
         label="Width · Style"
         selected={selectedControlId === "grid-style-width"}
@@ -69,6 +72,14 @@ export default function GridControls({
           value: gridStyleIndex,
           neutral: styleAxis.neutral,
           valueLabels: GRID_LINE_STYLE_LABELS,
+          renderValue: (value) => (
+            <span style={{ width: "42px", height: "16px", color: theme.control.buttonText }}>
+              <GridStyleGlyph
+                styleId={GRID_LINE_STYLE_ORDER[Math.round(value)]}
+                lineWidth={slicer.gridLineThickness}
+              />
+            </span>
+          ),
           onChange: (value) => slicer.setGridMode(gridModeFromStyleIndex(value)),
         }}
       />}
@@ -87,12 +98,13 @@ export default function GridControls({
         <span
           aria-hidden="true"
           style={{
-            width: "20px",
-            height: "20px",
+            width: "52px",
+            height: "26px",
             justifySelf: "end",
             marginRight: "5px",
             border: `1px solid ${theme.control.buttonBorder}`,
-            borderRadius: "50%",
+            borderRadius: "3px",
+            boxSizing: "border-box",
             background: resolveGridColor(slicer.gridColor),
           }}
         />
@@ -161,6 +173,21 @@ export default function GridControls({
           onChange: slicer.setGridRotation,
         }}
       />}
+      <SingleValueControlRow
+        label="Zoom"
+        selected={selectedControlId === "grid-zoom"}
+        disabled={!slicer.imageUrl}
+        onSelect={() => onSelectedControlChange("grid-zoom")}
+        value={{ kind: "numeric", label: "Zoom", value: slicer.gridSizeIn, neutral: 1, min: 0.5, max: 1.5, step: 0.1, onChange: slicer.setGridSizeIn }}
+      />
+      <DualValueControlRow
+        label="Pan X · Pan Y"
+        selected={selectedControlId === "grid-position"}
+        disabled={!slicer.imageUrl}
+        onSelect={() => onSelectedControlChange("grid-position")}
+        first={{ kind: "numeric", label: "Pan X", value: slicer.gridPhaseX, neutral: 0, min: -1, max: 1, step: 0.01, onChange: slicer.setGridPhaseX }}
+        second={{ kind: "numeric", label: "Pan Y", value: slicer.gridPhaseY, neutral: 0, min: -1, max: 1, step: 0.01, onChange: slicer.setGridPhaseY }}
+      />
       </div>
     </PanelSection>
   );
