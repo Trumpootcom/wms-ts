@@ -33,7 +33,12 @@ export function gridColorToHueLightness(color: string): { hue: number; lightness
 }
 
 export function resolveGridColor(color: string): string {
+    if (color === "difference") return "rgba(255,255,255,1)";
     return GRID_COLORS[color] ?? color;
+}
+
+export function isDifferenceGridColor(color: string): boolean {
+    return color === "difference";
 }
 
 export const PAGE_GRID_COLOR = "rgba(220,38,38,0.95)";

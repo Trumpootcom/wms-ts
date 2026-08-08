@@ -31,6 +31,7 @@ type VectorTouchPadProps = {
   surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
   constraintAspectRatio?: number;
   resetValue?: VectorTouchPadValue;
+  pageGridSize?: { width: number; height: number };
 };
 
 type Gesture = {
@@ -102,6 +103,16 @@ function cellValue(progress: number, axis: BottomControlAxis) {
   return snapToAxis(axis.min + valueIndex * axis.step, axis);
 }
 
+function snapToIncrement(value: number, increment: number, axis: BottomControlAxis) {
+  return clamp(Math.round(value / increment) * increment, axis.min, axis.max);
+}
+
+function closestValue(value: number, candidates: number[]) {
+  return candidates.reduce((closest, candidate) =>
+    Math.abs(candidate - value) < Math.abs(closest - value) ? candidate : closest
+  );
+}
+
 export default function VectorTouchPad({
   label,
   xAxis,
@@ -112,6 +123,7 @@ export default function VectorTouchPad({
   surface = "vector",
   constraintAspectRatio,
   resetValue,
+  pageGridSize,
 }: VectorTouchPadProps) {
   const gestureRef = useRef<Gesture | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -293,6 +305,18 @@ export default function VectorTouchPad({
           x: Math.round(projectedY) * constraintAspectRatio,
           y: Math.round(projectedY),
         },
+        ...(pageGridSize ? [
+          {
+            x: Math.round(projectedX / pageGridSize.width) * pageGridSize.width,
+            y: Math.round(projectedX / pageGridSize.width) * pageGridSize.width /
+              constraintAspectRatio,
+          },
+          {
+            x: Math.round(projectedY / pageGridSize.height) * pageGridSize.height *
+              constraintAspectRatio,
+            y: Math.round(projectedY / pageGridSize.height) * pageGridSize.height,
+          },
+        ] : []),
       ].filter((candidate) =>
         candidate.x >= xAxis.min && candidate.x <= xAxis.max &&
         candidate.y >= yAxis.min && candidate.y <= yAxis.max
@@ -311,12 +335,16 @@ export default function VectorTouchPad({
     }
     if (surface === "page-size" && xAxis && yAxis) {
       const snapIncrement = 0.5;
-      const snapHalfInch = (value: number, axis: BottomControlAxis) =>
-        clamp(
-          Math.round(value / snapIncrement) * snapIncrement,
-          axis.min,
-          axis.max,
-        );
+      const snapDimension = (
+        value: number,
+        axis: BottomControlAxis,
+        pageDimension?: number,
+      ) => closestValue(value, [
+        snapToIncrement(value, snapIncrement, axis),
+        ...(pageDimension
+          ? [snapToIncrement(value, pageDimension, axis)]
+          : []),
+      ]);
       const rawX = clamp(
         ((event.clientX - rect.left) / rect.width) * xAxis.max,
         xAxis.min,
@@ -328,8 +356,8 @@ export default function VectorTouchPad({
         yAxis.max,
       );
       let next = {
-        x: snapHalfInch(rawX, xAxis),
-        y: snapHalfInch(rawY, yAxis),
+        x: snapDimension(rawX, xAxis, pageGridSize?.width),
+        y: snapDimension(rawY, yAxis, pageGridSize?.height),
       };
 
       if (constraintAspectRatio) {
@@ -344,12 +372,14 @@ export default function VectorTouchPad({
         const projectedY = scale;
         const candidates = [
           {
-            x: snapHalfInch(projectedX, xAxis),
-            y: snapHalfInch(projectedX, xAxis) / constraintAspectRatio,
+            x: snapDimension(projectedX, xAxis, pageGridSize?.width),
+            y: snapDimension(projectedX, xAxis, pageGridSize?.width) /
+              constraintAspectRatio,
           },
           {
-            x: snapHalfInch(projectedY, yAxis) * constraintAspectRatio,
-            y: snapHalfInch(projectedY, yAxis),
+            x: snapDimension(projectedY, yAxis, pageGridSize?.height) *
+              constraintAspectRatio,
+            y: snapDimension(projectedY, yAxis, pageGridSize?.height),
           },
         ].filter((candidate) =>
           candidate.x >= xAxis.min && candidate.x <= xAxis.max &&
@@ -916,6 +946,45 @@ export default function VectorTouchPad({
               strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
+          </svg>
+        )}
+        {pageGridSize && xAxis && yAxis && pageGridSize.width > 0 && pageGridSize.height > 0 && (
+          <svg
+            aria-hidden="true"
+            viewBox={`0 0 ${surfaceSize.width} ${surfaceSize.height}`}
+            preserveAspectRatio="none"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+          >
+            {Array.from(
+              { length: Math.floor(xAxis.max / pageGridSize.width) + 1 },
+              (_, index) => index * pageGridSize.width,
+            ).map((position) => (
+              <line
+                key={`page-grid-x-${position}`}
+                x1={(position / xAxis.max) * surfaceSize.width}
+                y1="0"
+                x2={(position / xAxis.max) * surfaceSize.width}
+                y2={surfaceSize.height}
+                stroke="hsl(0 78% 48% / 88%)"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+            {Array.from(
+              { length: Math.floor(yAxis.max / pageGridSize.height) + 1 },
+              (_, index) => index * pageGridSize.height,
+            ).map((position) => (
+              <line
+                key={`page-grid-y-${position}`}
+                x1="0"
+                y1={surfaceSize.height - (position / yAxis.max) * surfaceSize.height}
+                x2={surfaceSize.width}
+                y2={surfaceSize.height - (position / yAxis.max) * surfaceSize.height}
+                stroke="hsl(0 78% 48% / 88%)"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
           </svg>
         )}
         {surface === "grid-style" && (

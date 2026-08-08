@@ -9,11 +9,15 @@ import ProjectThumbnail from "./ProjectThumbnail.tsx";
 const buttonStyle = {
   border: `1px solid ${theme.control.buttonBorder}`,
   borderRadius: "6px",
-  padding: "6px 9px",
+  padding: "4px 6px",
   color: theme.control.buttonText,
   fontWeight: 700,
   boxShadow: theme.control.buttonInsetHighlight,
 } as const;
+
+const PROJECT_ROW_HEIGHT_PX = 46;
+const VISIBLE_PROJECT_ROWS = 5;
+const PROJECT_LIST_HEIGHT_PX = PROJECT_ROW_HEIGHT_PX * VISIBLE_PROJECT_ROWS;
 
 function formatSavedAt(value: string) {
   return new Intl.DateTimeFormat(undefined, {
@@ -73,7 +77,7 @@ function ProjectMenu({ name, children }: { name: string; children: (close: () =>
         aria-expanded={isOpen}
         title="Project actions"
         onClick={toggle}
-        style={{ width: "30px", height: "36px", display: "grid", placeItems: "center", border: `1px solid ${theme.control.border}`, borderRadius: "5px", background: theme.control.lightBackground, fontSize: "20px", fontWeight: 800, lineHeight: 1, cursor: "pointer" }}
+        style={{ width: "30px", height: "100%", minHeight: "44px", display: "grid", placeItems: "center", padding: 0, border: 0, borderLeft: `1px solid ${theme.control.border}`, borderRadius: 0, background: theme.control.lightBackground, fontSize: "20px", fontWeight: 800, lineHeight: 1, cursor: "pointer" }}
       >
         ⋮
       </button>
@@ -90,16 +94,13 @@ function ProjectMenu({ name, children }: { name: string; children: (close: () =>
   );
 }
 
-export default function ProjectsPane({ slicer }: SlicerControlsProps) {
+export function ProjectActions({ slicer }: SlicerControlsProps) {
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const saveDisabled = !slicer.imageUrl || !slicer.imageBlob;
 
   return (
-    <div style={{ height: "390px", minHeight: "390px" }}>
-    <PanelSection title="Projects" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} fillHeight>
-      <div style={{ minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
+    <div style={{ position: "relative", zIndex: 1, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 0 }}>
         <button
           type="button"
           onClick={() => imageInputRef.current?.click()}
@@ -109,24 +110,8 @@ export default function ProjectsPane({ slicer }: SlicerControlsProps) {
             cursor: "pointer",
           }}
         >
-          Choose File
+          New
         </button>
-        <span
-          title={slicer.imageUrl ? slicer.imageFileName : "No file chosen"}
-          style={{
-            minWidth: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            color: slicer.imageUrl ? theme.panel.text : theme.panel.mutedText,
-            fontSize: "13px",
-          }}
-        >
-          {slicer.imageUrl ? slicer.imageFileName : "No file chosen"}
-        </span>
-        <input ref={imageInputRef} type="file" accept="image/*" onChange={slicer.handleFileUpload} style={{ display: "none" }} />
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "8px" }}>
         <button
           type="button"
           disabled={saveDisabled}
@@ -139,7 +124,7 @@ export default function ProjectsPane({ slicer }: SlicerControlsProps) {
             cursor: saveDisabled ? "not-allowed" : "pointer",
           }}
         >
-          Save Locally
+          Save
         </button>
         <button
           type="button"
@@ -148,10 +133,42 @@ export default function ProjectsPane({ slicer }: SlicerControlsProps) {
         >
           Import
         </button>
+        <button
+          type="button"
+          disabled={!slicer.imageUrl || slicer.isExporting}
+          onClick={slicer.handleExportPdf}
+          style={{
+            ...buttonStyle,
+            background: !slicer.imageUrl || slicer.isExporting
+              ? `linear-gradient(to bottom, ${theme.control.buttonDisabledTop}, ${theme.control.buttonDisabledBottom})`
+              : `linear-gradient(to bottom, ${theme.control.buttonPrimaryTop}, ${theme.control.buttonPrimaryBottom})`,
+            cursor: !slicer.imageUrl || slicer.isExporting
+              ? "not-allowed"
+              : "pointer",
+          }}
+        >
+          PDF
+        </button>
+        <input ref={imageInputRef} type="file" accept="image/*" onChange={slicer.handleFileUpload} style={{ display: "none" }} />
         <input ref={importInputRef} type="file" accept=".wmsts,application/zip,application/vnd.trumpoot.wmsts+zip" onChange={slicer.handleOpenProject} style={{ display: "none" }} />
-      </div>
+    </div>
+  );
+}
 
-      <div style={{ minHeight: 0, overflowY: "auto", display: "grid", alignContent: "start", gap: "6px", paddingRight: "2px" }}>
+type ProjectsPaneProps = SlicerControlsProps & {
+  showActions?: boolean;
+};
+
+export default function ProjectsPane({ slicer, showActions = true }: ProjectsPaneProps) {
+  const paneHeightPx = PROJECT_LIST_HEIGHT_PX + (showActions ? 36 : 0);
+
+  return (
+    <div style={{ height: `${paneHeightPx}px`, minHeight: `${paneHeightPx}px` }}>
+    <PanelSection title="Projects" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} fillHeight>
+      <div style={{ height: "100%", minHeight: 0, display: "grid", gridTemplateRows: showActions ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)", gap: showActions ? "8px" : 0, overflow: "hidden" }}>
+      {showActions ? <ProjectActions slicer={slicer} /> : null}
+
+      <div className="hidden-scrollbar" style={{ height: `${PROJECT_LIST_HEIGHT_PX}px`, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: `${PROJECT_ROW_HEIGHT_PX}px`, alignContent: "start", gap: 0, paddingRight: 0, overscrollBehavior: "contain" }}>
         {slicer.localProjects.length === 0 ? (
           <div style={{ padding: "18px 8px", textAlign: "center", color: theme.panel.mutedText, fontSize: "13px" }}>
             No locally saved projects yet.
@@ -161,16 +178,16 @@ export default function ProjectsPane({ slicer }: SlicerControlsProps) {
           return (
             <article
               key={project.id}
-              style={{ position: "relative", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "5px", alignItems: "center", padding: "5px", border: `1px solid ${isActive ? theme.control.selectedBorder : theme.control.border}`, borderRadius: "6px", background: isActive ? theme.control.selectedBackground : theme.control.background }}
+              style={{ position: "relative", height: `${PROJECT_ROW_HEIGHT_PX}px`, minHeight: `${PROJECT_ROW_HEIGHT_PX}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr) 30px", gap: 0, alignItems: "stretch", padding: 0, overflow: "hidden", boxSizing: "border-box", border: `1px solid ${isActive ? theme.control.selectedBorder : theme.control.border}`, borderRadius: "0 6px 6px 0", background: isActive ? theme.control.selectedBackground : theme.control.background }}
             >
               <button
                 type="button"
                 title={`Open ${project.name}`}
                 onClick={() => void slicer.handleOpenLocalProject(project.id)}
-                style={{ minWidth: 0, display: "grid", gridTemplateColumns: "64px minmax(0, 1fr)", gap: "8px", alignItems: "center", padding: 0, border: 0, background: "transparent", color: theme.panel.text, textAlign: "left", cursor: "pointer" }}
+                style={{ minWidth: 0, display: "grid", gridTemplateColumns: "64px minmax(0, 1fr)", gap: 0, alignItems: "center", padding: 0, border: 0, background: "transparent", color: theme.panel.text, textAlign: "left", cursor: "pointer" }}
               >
                 <ProjectThumbnail blob={project.thumbnailBlob} name={project.name} />
-                <span style={{ minWidth: 0 }}>
+                <span style={{ minWidth: 0, padding: "0 8px" }}>
                   <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700, fontSize: "13px" }}>{project.name}</span>
                   <span style={{ display: "block", marginTop: "3px", color: theme.panel.mutedText, fontSize: "10px" }}>{formatSavedAt(project.updatedAt)}</span>
                 </span>

@@ -31,6 +31,8 @@ export type ImageAdjustments = {
   levelsWhite: number;
 };
 
+export type ImageRotation = "0" | "90ccw" | "180" | "90cw";
+
 export type Tile = {
   row: number;
   col: number;

@@ -1,5 +1,7 @@
 import type { SliceOrientation, SliceSize } from "./types.ts";
 
+export const PAGE_OVERLAP_IN = 0.125;
+
 export type SlicePreset = {
   id: SliceSize;
   label: string;
@@ -96,5 +98,16 @@ export function getSliceContentBox(
   return {
     widthIn: contentBox.widthIn,
     heightIn: contentBox.heightIn,
+  };
+}
+
+export function getSliceNewContentBox(
+  sliceSize: SliceSize,
+  sliceOrientation: SliceOrientation = "portrait",
+): { widthIn: number; heightIn: number } {
+  const printable = getSliceContentBox(sliceSize, sliceOrientation);
+  return {
+    widthIn: printable.widthIn - PAGE_OVERLAP_IN * 2,
+    heightIn: printable.heightIn - PAGE_OVERLAP_IN * 2,
   };
 }

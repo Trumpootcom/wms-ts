@@ -1,6 +1,6 @@
 import type { GridColor, GridMode, GridSize } from "../../slicer/types.ts";
 import { buildGridPrimitives } from "../../slicer/gridPrimitives.ts";
-import { resolveGridColor } from "../../slicer/gridConstants.ts";
+import { isDifferenceGridColor, resolveGridColor } from "../../slicer/gridConstants.ts";
 import {
     gridLineControlToPoints,
     pointsToInches,
@@ -32,6 +32,7 @@ function SvgGridLayer({
     gridLineThickness=1,
 }: SvgGridLayerProps) {
     const stroke = resolveGridColor(gridColor);
+    const differenceBlend = isDifferenceGridColor(gridColor);
 
     const strokeWidth = pointsToInches(
         gridLineControlToPoints(gridLineThickness),
@@ -60,6 +61,7 @@ function SvgGridLayer({
                 height: "100%",
                 pointerEvents: "none",
                 overflow: "hidden",
+                mixBlendMode: differenceBlend ? "difference" : undefined,
             }}
         >
             {lineSegments.map((segment, index) => (

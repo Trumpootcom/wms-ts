@@ -1,5 +1,5 @@
 import type { SliceEstimate, SliceOrientation, SliceSize } from "./types";
-import { getSliceContentBox } from "./slicePresets.ts";
+import { getSliceNewContentBox } from "./slicePresets.ts";
 
 export function clamp(value: number, min: number, max: number): number {
   if (Number.isNaN(value)) return min;
@@ -30,7 +30,7 @@ export function getTileConfig(
   widthIn: number;
   heightIn: number;
 } {
-  return getSliceContentBox(sliceSize, sliceOrientation);
+  return getSliceNewContentBox(sliceSize, sliceOrientation);
 }
 
 export function buildSliceEstimate(
@@ -39,7 +39,7 @@ export function buildSliceEstimate(
   sliceSize: SliceSize,
   sliceOrientation: SliceOrientation = "portrait",
 ): SliceEstimate {
-  const tileConfig = getTileConfig(sliceSize, sliceOrientation);
+  const tileConfig = getSliceNewContentBox(sliceSize, sliceOrientation);
 
   const cols = Math.ceil(printedWidthIn / tileConfig.widthIn);
   const rows = Math.ceil(printedHeightIn / tileConfig.heightIn);

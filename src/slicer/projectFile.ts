@@ -4,6 +4,7 @@ import type {
   GridMode,
   GridSize,
   ImageAdjustments,
+  ImageRotation,
   SliceOrientation,
   SliceSize,
 } from "./types.ts";
@@ -43,6 +44,7 @@ export type SavedMapSettings = {
     };
   };
   imageAdjustments: ImageAdjustments;
+  imageRotation?: ImageRotation;
   imageZoom: number;
   imageOffsetX: number;
   imageOffsetY: number;

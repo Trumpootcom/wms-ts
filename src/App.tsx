@@ -19,21 +19,26 @@ function App() {
   const [selectedImageControlId, setSelectedImageControlId] = useState("levels");
   const isMobile = useIsMobile();
   const [isSplashOpen, setIsSplashOpen] = useState(true);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   useEffect(() => {
-    if (!isSplashOpen) {
+    if (!isSplashOpen && !isHelpOpen) {
       return;
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsSplashOpen(false);
+        if (isHelpOpen) {
+          setIsHelpOpen(false);
+        } else {
+          setIsSplashOpen(false);
+        }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSplashOpen]);
+  }, [isHelpOpen, isSplashOpen]);
 
   return (
     <div
@@ -105,6 +110,29 @@ function App() {
         >
           WMS Tool Suite
         </h1>
+        <button
+          type="button"
+          aria-label="Open hotkey help"
+          title="Hotkeys and controls"
+          onClick={() => setIsHelpOpen(true)}
+          style={{
+            marginLeft: "auto",
+            width: "28px",
+            height: "28px",
+            display: "grid",
+            placeItems: "center",
+            borderRadius: "50%",
+            border: "1px solid hsl(42 25% 82% / 75%)",
+            background: "hsl(42 20% 15% / 55%)",
+            color: "white",
+            boxShadow: `0 1px 2px ${theme.app.titlebarTextShadow}`,
+            fontSize: "17px",
+            fontWeight: 800,
+            cursor: "pointer",
+          }}
+        >
+          ?
+        </button>
       </header>
 
       {isSplashOpen ? (
@@ -259,6 +287,129 @@ function App() {
         </div>
       ) : null}
 
+      {isHelpOpen ? (
+        <div
+          role="presentation"
+          onMouseDown={() => setIsHelpOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 30,
+            display: "grid",
+            placeItems: "center",
+            padding: "24px",
+            background: "hsl(42 15% 5% / 48%)",
+            boxSizing: "border-box",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hotkey-help-title"
+            onMouseDown={(event) => event.stopPropagation()}
+            style={{
+              width: "min(480px, 100%)",
+              overflow: "hidden",
+              border: `1px solid ${theme.panel.border}`,
+              borderRadius: "8px",
+              background: theme.panel.background,
+              color: theme.panel.text,
+              boxShadow: "0 18px 42px hsl(42 20% 5% / 42%)",
+            }}
+          >
+            <header
+              style={{
+                minHeight: `${titlebarHeightPx}px`,
+                display: "flex",
+                alignItems: "center",
+                padding: "0 8px 0 14px",
+                backgroundColor: theme.app.titlebarFallback,
+                backgroundImage: `url(${titlebarFill})`,
+                backgroundSize: "100% 100%",
+                color: "white",
+              }}
+            >
+              <h2 id="hotkey-help-title" style={{ margin: 0, fontSize: "18px" }}>
+                Hotkeys &amp; Controls
+              </h2>
+              <button
+                type="button"
+                aria-label="Close hotkey help"
+                onClick={() => setIsHelpOpen(false)}
+                style={{
+                  marginLeft: "auto",
+                  width: "26px",
+                  height: "26px",
+                  border: `1px solid ${theme.control.buttonBorder}`,
+                  borderRadius: "6px",
+                  background: `linear-gradient(${theme.control.buttonPrimaryTop}, ${theme.control.buttonPrimaryBottom})`,
+                  color: theme.control.buttonText,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ×
+              </button>
+            </header>
+            <div style={{ display: "grid", gap: "18px", padding: "20px" }}>
+              {[
+                {
+                  title: "Image",
+                  shortcuts: [
+                    ["Scroll", "Zoom image (slow)"],
+                    ["Shift + Scroll", "Zoom image (fast)"],
+                    ["Click + Drag", "Pan image"],
+                  ],
+                },
+                {
+                  title: "Grid",
+                  shortcuts: [
+                    ["Alt + Scroll", "Resize grid"],
+                    ["Alt + Click + Drag", "Pan grid"],
+                  ],
+                },
+              ].map(({ title, shortcuts }) => (
+                <section key={title}>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "14px" }}>{title}</h3>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(130px, auto) 1fr",
+                      gap: "7px 16px",
+                      alignItems: "center",
+                      fontSize: "13px",
+                    }}
+                  >
+                    {shortcuts.map(([shortcut, action]) => (
+                      <div key={shortcut} style={{ display: "contents" }}>
+                        <kbd
+                          style={{
+                            justifySelf: "start",
+                            padding: "4px 7px",
+                            border: `1px solid ${theme.panel.border}`,
+                            borderRadius: "5px",
+                            background: "hsl(42 25% 92%)",
+                            boxShadow: "0 1px 1px hsl(42 20% 20% / 20%)",
+                            fontFamily: "inherit",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {shortcut}
+                        </kbd>
+                        <span>{action}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+              <div style={{ color: theme.panel.mutedText, fontSize: "12px" }}>
+                Press Esc or click outside this dialog to close it.
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
       {isMobile ? (
         <MobileLayout slicer={slicer} />
       ) : (
@@ -318,6 +469,8 @@ function App() {
             gridLineThickness={slicer.gridLineThickness}
             gridPhaseX={slicer.gridPhaseX}
             gridPhaseY={slicer.gridPhaseY}
+            sliceSize={slicer.sliceSize}
+            sliceOrientation={slicer.sliceOrientation}
             setGridMode={slicer.setGridMode}
             setGridColor={slicer.setGridColor}
             setGridSizeIn={slicer.setGridSizeIn}
@@ -350,6 +503,7 @@ function App() {
           sourcePixelHeight={slicer.sourcePixelHeight}
           exportDpi={slicer.exportDpi}
           imageAdjustments={slicer.imageAdjustments}
+          imageRotation={slicer.imageRotation}
           imageZoom={slicer.imageZoom}
           imageOffsetX={slicer.imageOffsetX}
           imageOffsetY={slicer.imageOffsetY}

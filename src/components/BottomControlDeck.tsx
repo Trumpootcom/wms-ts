@@ -22,6 +22,8 @@ import type {
   GridMode,
   GridSize,
   ImageAdjustments,
+  SliceOrientation,
+  SliceSize,
 } from "../slicer/types.ts";
 import { formatSigFigs, formatValueWithUnit } from "../utils/format.ts";
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
@@ -40,6 +42,7 @@ import {
   isoInternalAngleFromDisplay,
 } from "../slicer/gridControlConfig.ts";
 import { DEFAULT_HEIGHT_IN, DEFAULT_WIDTH_IN } from "../slicer/defaults.ts";
+import { getSliceNewContentBox } from "../slicer/slicePresets.ts";
 
 type BottomControlDeckProps = {
   touchPadOnly?: boolean;
@@ -69,6 +72,8 @@ type BottomControlDeckProps = {
   gridLineThickness: number;
   gridPhaseX: number;
   gridPhaseY: number;
+  sliceSize: SliceSize;
+  sliceOrientation: SliceOrientation;
   setGridMode: (value: GridMode) => void;
   setGridColor: (value: GridColor) => void;
   setGridSizeIn: (value: GridSize) => void;
@@ -183,6 +188,8 @@ export default function BottomControlDeck({
   gridLineThickness,
   gridPhaseX,
   gridPhaseY,
+  sliceSize,
+  sliceOrientation,
   setGridMode,
   setGridColor,
   setGridSizeIn,
@@ -210,15 +217,7 @@ export default function BottomControlDeck({
         const groupTitle = activeControl.category === "pdf"
           ? "OUTPUT"
           : activeControl.category.toUpperCase();
-        const groupPrefix = `${
-          activeControl.category.charAt(0).toUpperCase() +
-          activeControl.category.slice(1)
-        } `;
-        const controlTitle = activeControl.label.startsWith(groupPrefix)
-          ? activeControl.label.slice(groupPrefix.length)
-          : activeControl.label;
-        /*return `${groupTitle} : ${controlTitle}`;*/
-        return `${groupTitle}`;
+        return groupTitle;
       })()
     : "X/Y Touch Pad";
   const [touchPadValue, setTouchPadValue] = useState<VectorTouchPadValue>({});
@@ -717,6 +716,19 @@ export default function BottomControlDeck({
                 ? { x: printedWidthIn, y: printedHeightIn }
                 : undefined
             }
+            pageGridSize={(() => {
+              if (activeControl.id !== "grid-scale" && activeControl.id !== "page-size") {
+                return undefined;
+              }
+              const contentBox = getSliceNewContentBox(sliceSize, sliceOrientation);
+              const page = {
+                width: contentBox.widthIn,
+                height: contentBox.heightIn,
+              };
+              return activeControl.id === "grid-scale"
+                ? { width: page.width / gridSizeIn, height: page.height / gridSizeIn }
+                : page;
+            })()}
           />
         ) : activeControl ? (
           <div style={{ display: "grid", gap: "8px" }}>

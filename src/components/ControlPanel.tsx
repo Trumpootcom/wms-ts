@@ -2,7 +2,7 @@ import type { useSlicerState } from "../hooks/useSlicerState.ts";
 import GridControls from "./controls/GridControls.tsx";
 import ImageControls from "./controls/ImageControls.tsx";
 import OutputControls from "./controls/OutputControls.tsx";
-import ProjectsPane from "./controls/ProjectsPane.tsx";
+import ProjectsPane, { ProjectActions } from "./controls/ProjectsPane.tsx";
 
 type ControlPanelProps = {
   slicer: ReturnType<typeof useSlicerState>;
@@ -17,32 +17,44 @@ function ControlPanel({
 }: ControlPanelProps) {
   return (
     <aside
-      className="hidden-scrollbar"
       style={{
         minHeight: 0,
         display: "grid",
-        gridAutoRows: "max-content",
-        alignContent: "start",
+        gridTemplateRows: "auto minmax(0, 1fr)",
         gap: "4px",
-        overflowY: "auto",
+        overflow: "hidden",
       }}
     >
-      <ProjectsPane slicer={slicer} />
-      <ImageControls
-        slicer={slicer}
-        selectedControlId={selectedImageControlId}
-        onSelectedControlChange={onSelectedImageControlChange}
-      />
-      <GridControls
-        slicer={slicer}
-        selectedControlId={selectedImageControlId}
-        onSelectedControlChange={onSelectedImageControlChange}
-      />
-      <OutputControls
-        slicer={slicer}
-        selectedControlId={selectedImageControlId}
-        onSelectedControlChange={onSelectedImageControlChange}
-      />
+      <ProjectActions slicer={slicer} />
+      <div
+        className="hidden-scrollbar"
+        style={{
+          minHeight: 0,
+          display: "grid",
+          gridAutoRows: "max-content",
+          alignContent: "start",
+          gap: "4px",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+        }}
+      >
+        <ProjectsPane slicer={slicer} showActions={false} />
+        <ImageControls
+          slicer={slicer}
+          selectedControlId={selectedImageControlId}
+          onSelectedControlChange={onSelectedImageControlChange}
+        />
+        <GridControls
+          slicer={slicer}
+          selectedControlId={selectedImageControlId}
+          onSelectedControlChange={onSelectedImageControlChange}
+        />
+        <OutputControls
+          slicer={slicer}
+          selectedControlId={selectedImageControlId}
+          onSelectedControlChange={onSelectedImageControlChange}
+        />
+      </div>
     </aside>
   );
 }

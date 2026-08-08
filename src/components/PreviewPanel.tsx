@@ -5,12 +5,14 @@ import type {
   GridMode,
   GridSize,
   ImageAdjustments,
+  ImageRotation,
   SliceOrientation,
   SliceEstimate,
   SliceSize,
 } from "../slicer/types.ts";
 import { buildImageViewRect } from "../slicer/imageView.ts";
-import { drawAdjustedSliceToCanvas } from "../slicer/imageAdjustments.ts";
+import { getRotatedDimensions } from "../slicer/imageRotation.ts";
+import { drawRotatedAdjustedImageToCanvas } from "../slicer/imageRenderPipeline.ts";
 import { PREVIEW_LAYOUT_CONFIG } from "../config/previewLayoutConfig.ts";
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
 import { MAX_SIZE_IN, MIN_SIZE_IN } from "../slicer/defaults.ts";
@@ -46,6 +48,7 @@ type PreviewPanelProps = {
   sourcePixelHeight: number | null;
   exportDpi: number;
   imageAdjustments: ImageAdjustments;
+  imageRotation: ImageRotation;
   imageZoom: number;
   imageOffsetX: number;
   imageOffsetY: number;
@@ -56,7 +59,6 @@ type PreviewPanelProps = {
   setGridPhaseX: (value: number) => void;
   setGridPhaseY: (value: number) => void;
   setPaperSize: (width: number, height: number) => void;
-  hideGestureGuidance?: boolean;
   touchInteractionMode?: "image" | "grid" | "paper";
 };
 
@@ -107,6 +109,7 @@ function PreviewPanel({
   sourcePixelWidth,
   sourcePixelHeight,
   imageAdjustments,
+  imageRotation,
   imageZoom,
   imageOffsetX,
   imageOffsetY,
@@ -117,7 +120,6 @@ function PreviewPanel({
   setGridPhaseX,
   setGridPhaseY,
   setPaperSize,
-  hideGestureGuidance = false,
   touchInteractionMode = "image",
 }: PreviewPanelProps) {
 
@@ -223,9 +225,10 @@ function PreviewPanel({
   let imagePanScaleY = 0;
 
   if (sourcePixelWidth && sourcePixelHeight) {
+    const rotatedSource = getRotatedDimensions(sourcePixelWidth, sourcePixelHeight, imageRotation);
     const viewRect = buildImageViewRect({
-      sourceImageWidth: sourcePixelWidth,
-      sourceImageHeight: sourcePixelHeight,
+      sourceImageWidth: rotatedSource.width,
+      sourceImageHeight: rotatedSource.height,
       printedWidthIn,
       printedHeightIn,
       imageZoom,
@@ -235,10 +238,10 @@ function PreviewPanel({
 
     const scaleX = frameWidthPx / viewRect.sourceWidth;
     const scaleY = frameHeightPx / viewRect.sourceHeight;
-    const maxOffsetX = Math.max(0, (sourcePixelWidth - viewRect.sourceWidth) / 2);
+    const maxOffsetX = Math.max(0, (rotatedSource.width - viewRect.sourceWidth) / 2);
     const maxOffsetY = Math.max(
       0,
-      (sourcePixelHeight - viewRect.sourceHeight) / 2,
+      (rotatedSource.height - viewRect.sourceHeight) / 2,
     );
 
     imagePanScaleX = maxOffsetX > 0 ? 100 / (scaleX * maxOffsetX) : 0;
@@ -248,8 +251,8 @@ function PreviewPanel({
       position: "absolute",
       left: `${-viewRect.sourceX * scaleX}px`,
       top: `${-viewRect.sourceY * scaleY}px`,
-      width: `${sourcePixelWidth * scaleX}px`,
-      height: `${sourcePixelHeight * scaleY}px`,
+      width: `${rotatedSource.width * scaleX}px`,
+      height: `${rotatedSource.height * scaleY}px`,
       display: "block",
       maxWidth: "none",
       maxHeight: "none",
@@ -271,21 +274,23 @@ function PreviewPanel({
             (imageZoom / 100),
         ),
       );
-      const scale = Math.min(
-        1,
-        desiredMaxDimension /
-          Math.max(sourceImage.naturalWidth, sourceImage.naturalHeight),
+      const rotatedDimensions = getRotatedDimensions(
+        sourceImage.naturalWidth,
+        sourceImage.naturalHeight,
+        imageRotation,
       );
-
-      drawAdjustedSliceToCanvas({
+      const rotatedScale = Math.min(
+        1,
+        desiredMaxDimension / Math.max(rotatedDimensions.width, rotatedDimensions.height),
+      );
+      drawRotatedAdjustedImageToCanvas({
         canvas,
         image: sourceImage,
-        sourceX: 0,
-        sourceY: 0,
         sourceWidth: sourceImage.naturalWidth,
         sourceHeight: sourceImage.naturalHeight,
-        destWidth: Math.max(1, sourceImage.naturalWidth * scale),
-        destHeight: Math.max(1, sourceImage.naturalHeight * scale),
+        destWidth: Math.max(1, rotatedDimensions.width * rotatedScale),
+        destHeight: Math.max(1, rotatedDimensions.height * rotatedScale),
+        rotation: imageRotation,
         adjustments: imageAdjustments,
       });
     }, 16);
@@ -295,6 +300,7 @@ function PreviewPanel({
     frameHeightPx,
     frameWidthPx,
     imageAdjustments,
+    imageRotation,
     imageUrl,
     imageZoom,
     loadedSource,
@@ -512,52 +518,27 @@ function PreviewPanel({
               pointerEvents: "none",
             }}
           >
-          <div
-            aria-live="polite"
+          <nav
+            aria-label="Preview controls and measurements"
             style={{
               position: "absolute",
               top: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
               left: "50%",
               zIndex: 6,
               transform: "translateX(-50%)",
-              display: "grid",
-              gap: "1px",
-              padding: "5px 10px",
-              borderRadius: "4px",
-              background: "hsl(0 0% 0% / 50%)",
-              color: "white",
-              fontSize: "12px",
-              fontWeight: 700,
-              lineHeight: 1.25,
-              textAlign: "center",
-              whiteSpace: "nowrap",
-              pointerEvents: "none",
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            <span>
-              PAPER: {formatSigFigs(printedWidthIn)} × {formatSigFigs(printedHeightIn)}&quot;
-            </span>
-            <span>
-              WORLD: {formatSigFigs(worldWidthFt)} × {formatSigFigs(worldHeightFt)} ft
-            </span>
-            <span>GRID SIZE: {formatSigFigs(gridSizeIn)}&quot;</span>
-          </div>
-
-          <nav
-            aria-label="Preview interaction target"
-            style={{
-              position: "absolute",
-              bottom: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
-              left: "50%",
-              zIndex: 7,
-              transform: "translateX(-50%)",
               display: "flex",
-              pointerEvents: "auto",
+              alignItems: "stretch",
               gap: "4px",
               padding: "4px",
               borderRadius: "8px",
               background: "hsl(42 20% 15% / 48%)",
+              color: "hsl(42 25% 8%)",
+              fontSize: "11px",
+              lineHeight: 1.15,
+              textAlign: "center",
+              whiteSpace: "nowrap",
+              pointerEvents: "auto",
+              fontVariantNumeric: "tabular-nums",
             }}
           >
             {(["image", "grid", "paper"] as const).map((mode) => {
@@ -574,7 +555,7 @@ function PreviewPanel({
                     width: "48px",
                     height: "42px",
                     display: "grid",
-                    gridTemplateRows: "26px auto",
+                    gridTemplateRows: "auto 26px",
                     placeItems: "center",
                     padding: "3px 4px",
                     border: `1px solid ${selected ? theme.control.selectedBorder : "hsl(0 0% 100% / 55%)"}`,
@@ -587,6 +568,9 @@ function PreviewPanel({
                     cursor: "pointer",
                   }}
                 >
+                  <span style={{ fontSize: "10px", fontWeight: 800, lineHeight: 1 }}>
+                    {mode.toUpperCase()}
+                  </span>
                   <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true">
                     {mode === "image" ? (
                       <>
@@ -603,83 +587,59 @@ function PreviewPanel({
                       <path d="M6 2.5h8l4 4V21.5H6zM14 2.5v4h4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                     )}
                   </svg>
-                  <span style={{ fontSize: "8px", fontWeight: 800, lineHeight: 1 }}>
-                    {mode.toUpperCase()}
-                  </span>
                 </button>
               );
             })}
+            <div
+              aria-hidden="true"
+              style={{
+                width: "3px",
+                flex: "0 0 2px",
+                alignSelf: "stretch",
+/*                background:
+                  "linear-gradient(to right, transparent 2px, hsl(0 0% 100% / 55%) 2px, hsl(0 0% 100% / 55%) 4px, transparent 4px)",
+*/                pointerEvents: "none",
+              }}
+            />
+            {[
+              {
+                label: "PAPER",
+                value: `${formatSigFigs(printedWidthIn)} × ${formatSigFigs(printedHeightIn)}"`,
+              },
+              {
+                label: "WORLD",
+                value: `${formatSigFigs(worldWidthFt)} × ${formatSigFigs(worldHeightFt)} ft`,
+              },
+              {
+                label: "GRID SIZE",
+                value: `${formatSigFigs(gridSizeIn)}"`,
+              },
+            ].map(({ label, value }) => (
+              <div
+                key={label}
+                aria-live="polite"
+                style={{
+                  minWidth: label === "GRID SIZE" ? "88px" : "88px",
+                  boxSizing: "border-box",
+                  display: "grid",
+                  alignContent: "center",
+                  gap: "4px",
+                  padding: "0px 8px 4px 8px",
+                  border: "1px solid hsl(0 0% 100% / 55%)",
+                  borderRadius: "6px",
+                  fontSize: "18px",
+                  background: "hsl(42 25% 92% / 86%)",
+                  pointerEvents: "none",
+                  userSelect: "none",
+                }}
+              >
+                <strong style={{ fontSize: "10px", fontWeight:800, letterSpacing: "0.04em" }}>
+                  {label}
+                </strong>
+                <span>{value}</span>
+              </div>
+            ))}
           </nav>
-
-          {!hideGestureGuidance && <div className="preview-gesture-guidance"
-            style={{
-              position: "absolute",
-              top: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
-              left: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
-              zIndex: 4,
-              padding: "4px 8px",
-              borderRadius: "4px",
-              background: "hsl(42 38% 72% / 48%)",
-              color: "hsl(42 35% 16%)",
-              fontSize: "12px",
-              fontWeight: 700,
-              lineHeight: 1.3,
-              textAlign: "center",
-              pointerEvents: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "max-content max-content",
-                columnGap: "12px",
-                rowGap: "2px",
-                textAlign: "left",
-              }}
-            >
-              <span>SCROLL</span>
-              <span>ZOOM IMAGE (SLOW)</span>
-              <span>SHIFT-SCROLL</span>
-              <span>ZOOM IMAGE (FAST)</span>
-              <span>CLICK-DRAG</span>
-              <span>PAN IMAGE</span>
-            </div>
-          </div>}
-
-          {!hideGestureGuidance && <div className="preview-gesture-guidance"
-            style={{
-              position: "absolute",
-              top: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
-              right: `${PREVIEW_LAYOUT_CONFIG.paddingOverlayPx}px`,
-              zIndex: 4,
-              padding: "4px 8px",
-              borderRadius: "4px",
-              background: "hsl(42 38% 72% / 48%)",
-              color: "hsl(42 35% 16%)",
-              fontSize: "12px",
-              fontWeight: 700,
-              lineHeight: 1.3,
-              textAlign: "center",
-              pointerEvents: "none",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "max-content max-content",
-                columnGap: "12px",
-                rowGap: "2px",
-                textAlign: "left",
-              }}
-            >
-              <span>ALT-SCROLL</span>
-              <span>GRID RESIZE</span>
-              <span>ALT-CLICK-DRAG</span>
-              <span>GRID PAN</span>
-            </div>
-          </div>}
 
           </div>
           <div

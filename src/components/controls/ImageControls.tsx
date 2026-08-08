@@ -5,6 +5,7 @@ import PanelSection from "../ui/PanelSection.tsx";
 import {
   DualValueControlRow,
   SingleValueControlRow,
+  CycleValueControlRow,
 } from "../ui/ValueControlRows.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
 
@@ -114,6 +115,19 @@ export default function ImageControls({
             />
           );
         })}
+        <CycleValueControlRow
+          label="Rotation"
+          disabled={!slicer.imageUrl}
+          value={slicer.imageRotation}
+          defaultValue="0"
+          options={[
+            { value: "0", label: "0°" },
+            { value: "90ccw", label: "90° CCW" },
+            { value: "180", label: "180°" },
+            { value: "90cw", label: "90° CW" },
+          ]}
+          onChange={slicer.setImageRotation}
+        />
         <SingleValueControlRow
           label="Zoom"
           selected={selectedControlId === "image-zoom"}

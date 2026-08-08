@@ -7,11 +7,17 @@ import type {
   SliceEstimate,
   SliceOrientation,
   SliceSize,
+  ImageRotation,
 } from "./types.ts";
-import { drawAdjustedSliceToCanvas } from "./imageAdjustments.ts";
+import { getRotatedDimensions } from "./imageRotation.ts";
+import { drawRotatedAdjustedImageToCanvas } from "./imageRenderPipeline.ts";
 import type { ImageAdjustments } from "./types.ts";
-import { resolveGridColor } from "./gridConstants.ts";
-import { getSlicePreset } from "./slicePresets.ts";
+import { isDifferenceGridColor, resolveGridColor } from "./gridConstants.ts";
+import {
+  getSliceContentBox,
+  getSlicePreset,
+  PAGE_OVERLAP_IN,
+} from "./slicePresets.ts";
 import {
   gridLineControlToPoints,
   pointsToPixels,
@@ -57,6 +63,7 @@ type ExportPdfArgs = {
   imageOffsetX: number;
   imageOffsetY: number;
   imageAdjustments: ImageAdjustments;
+  imageRotation: ImageRotation;
   exportDpi: number;
   onProgress?: (message: string) => void;
 };
@@ -148,6 +155,7 @@ function drawGridPrimitivesOnTileCanvas(
   dpi: number,
   strokeStyle: string,
   strokeWidth: number = 1,
+  differenceBlend = false,
 ) {
   const tileWidthIn = tileWidthPx / dpi;
   const tileHeightIn = tileHeightPx / dpi;
@@ -158,6 +166,7 @@ function drawGridPrimitivesOnTileCanvas(
   ctx.clip();
 
   ctx.strokeStyle = strokeStyle;
+  ctx.globalCompositeOperation = differenceBlend ? "difference" : "source-over";
   ctx.lineWidth = pointsToPixels(
     gridLineControlToPoints(strokeWidth),
     dpi,
@@ -228,6 +237,7 @@ export async function exportSlicedPdf({
   imageOffsetX,
   imageOffsetY,
   imageAdjustments,
+  imageRotation,
   exportDpi,
   onProgress,
 }: ExportPdfArgs): Promise<void> {
@@ -247,6 +257,7 @@ export async function exportSlicedPdf({
 
   const margins = getPageMargins(sliceSize);
   const exportGridLineColor = resolveGridColor(gridColor);
+  const differenceGridBlend = isDifferenceGridColor(gridColor);
 
   const { lineSegments, circles } = buildGridPrimitives({
     printedWidthIn,
@@ -260,15 +271,50 @@ export async function exportSlicedPdf({
     dashCount: 4,
   });
 
+  // Apply every image adjustment to the complete source before calculating
+  // page crops. Geometric adjustments such as Tilt X/Y must use the full
+  // image coordinate system or each PDF tile receives a different warp.
+  const adjustedSourceCanvas = document.createElement("canvas");
+  const maxAdjustedSourceDimension = 4096;
+  const adjustedSourceScale = Math.min(
+    1,
+    maxAdjustedSourceDimension /
+      Math.max(sourceImage.naturalWidth, sourceImage.naturalHeight),
+  );
+  const rotatedSourceDimensions = getRotatedDimensions(
+    sourceImage.naturalWidth,
+    sourceImage.naturalHeight,
+    imageRotation,
+  );
+  const adjustedSourceWidth = Math.max(
+    1,
+    Math.round(rotatedSourceDimensions.width * adjustedSourceScale),
+  );
+  const adjustedSourceHeight = Math.max(
+    1,
+    Math.round(rotatedSourceDimensions.height * adjustedSourceScale),
+  );
+  drawRotatedAdjustedImageToCanvas({
+    canvas: adjustedSourceCanvas,
+    image: sourceImage,
+    sourceWidth: sourceImage.naturalWidth,
+    sourceHeight: sourceImage.naturalHeight,
+    destWidth: adjustedSourceWidth,
+    destHeight: adjustedSourceHeight,
+    rotation: imageRotation,
+    adjustments: imageAdjustments,
+  });
+
   const imageViewRect = buildImageViewRect({
-    sourceImageWidth: sourceImage.width,
-    sourceImageHeight: sourceImage.height,
+    sourceImageWidth: adjustedSourceCanvas.width,
+    sourceImageHeight: adjustedSourceCanvas.height,
     printedWidthIn,
     printedHeightIn,
     imageZoom,
     imageOffsetX,
     imageOffsetY,
   });
+  const printableBox = getSliceContentBox(sliceSize, sliceOrientation);
 
   for (let i = 0; i < sliceEstimate.tiles.length; i++) {
     const tile = sliceEstimate.tiles[i];
@@ -281,64 +327,88 @@ export async function exportSlicedPdf({
       pdf.addPage(pdfPageFormat, "portrait");
     }
 
-    const tileWidthPx = Math.max(1, Math.round(tile.widthIn * exportDpi));
-    const tileHeightPx = Math.max(1, Math.round(tile.heightIn * exportDpi));
+    const overlapLeft = tile.col > 0 ? PAGE_OVERLAP_IN : 0;
+    const overlapTop = tile.row > 0 ? PAGE_OVERLAP_IN : 0;
+    const overlapRight = tile.xIn + tile.widthIn < printedWidthIn - 0.0001
+      ? PAGE_OVERLAP_IN
+      : 0;
+    const overlapBottom = tile.yIn + tile.heightIn < printedHeightIn - 0.0001
+      ? PAGE_OVERLAP_IN
+      : 0;
+    const cropXIn = tile.xIn - overlapLeft;
+    const cropYIn = tile.yIn - overlapTop;
+    const cropWidthIn = tile.widthIn + overlapLeft + overlapRight;
+    const cropHeightIn = tile.heightIn + overlapTop + overlapBottom;
+    const cropWidthPx = Math.max(1, Math.round(cropWidthIn * exportDpi));
+    const cropHeightPx = Math.max(1, Math.round(cropHeightIn * exportDpi));
 
-    const canvas = document.createElement("canvas");
-    canvas.width = tileWidthPx;
-    canvas.height = tileHeightPx;
+    const cropCanvas = document.createElement("canvas");
+    cropCanvas.width = cropWidthPx;
+    cropCanvas.height = cropHeightPx;
 
-    const ctx = canvas.getContext("2d");
+    const ctx = cropCanvas.getContext("2d");
     if (!ctx) {
       throw new Error("Could not create export canvas.");
     }
 
     const sx =
       imageViewRect.sourceX +
-      (tile.xIn / printedWidthIn) * imageViewRect.sourceWidth;
+      (cropXIn / printedWidthIn) * imageViewRect.sourceWidth;
     const sy =
       imageViewRect.sourceY +
-      (tile.yIn / printedHeightIn) * imageViewRect.sourceHeight;
+      (cropYIn / printedHeightIn) * imageViewRect.sourceHeight;
     const sw =
-      (tile.widthIn / printedWidthIn) * imageViewRect.sourceWidth;
+      (cropWidthIn / printedWidthIn) * imageViewRect.sourceWidth;
     const sh =
-      (tile.heightIn / printedHeightIn) * imageViewRect.sourceHeight;
+      (cropHeightIn / printedHeightIn) * imageViewRect.sourceHeight;
 
-    ctx.save();
-    drawAdjustedSliceToCanvas({
-      canvas: canvas,
-      image: sourceImage,
-      sourceX: sx,
-      sourceY: sy,
-      sourceWidth: sw,
-      sourceHeight: sh,
-      destWidth: tileWidthPx,
-      destHeight: tileHeightPx,
-      adjustments: imageAdjustments,
-    });
-    ctx.restore();
+    ctx.drawImage(
+      adjustedSourceCanvas,
+      sx,
+      sy,
+      sw,
+      sh,
+      0,
+      0,
+      cropWidthPx,
+      cropHeightPx,
+    );
 
     drawGridPrimitivesOnTileCanvas(
       ctx,
       lineSegments,
       circles,
-      tile.xIn,
-      tile.yIn,
-      tileWidthPx,
-      tileHeightPx,
+      cropXIn,
+      cropYIn,
+      cropWidthPx,
+      cropHeightPx,
       exportDpi,
       exportGridLineColor,
       gridLineThickness,
+      differenceGridBlend,
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(printableBox.widthIn * exportDpi));
+    canvas.height = Math.max(1, Math.round(printableBox.heightIn * exportDpi));
+    const pageContentCtx = canvas.getContext("2d");
+    if (!pageContentCtx) throw new Error("Could not create page content canvas.");
+    pageContentCtx.fillStyle = "white";
+    pageContentCtx.fillRect(0, 0, canvas.width, canvas.height);
+    pageContentCtx.drawImage(
+      cropCanvas,
+      Math.round((PAGE_OVERLAP_IN - overlapLeft) * exportDpi),
+      Math.round((PAGE_OVERLAP_IN - overlapTop) * exportDpi),
     );
 
     let pageCanvas = canvas;
-    let pageImageWidthIn = tile.widthIn;
-    let pageImageHeightIn = tile.heightIn;
+    let pageImageWidthIn = printableBox.widthIn;
+    let pageImageHeightIn = printableBox.heightIn;
 
     if (sliceOrientation === "landscape") {
       pageCanvas = document.createElement("canvas");
-      pageCanvas.width = tileHeightPx;
-      pageCanvas.height = tileWidthPx;
+      pageCanvas.width = canvas.height;
+      pageCanvas.height = canvas.width;
 
       const pageCtx = pageCanvas.getContext("2d");
       if (!pageCtx) {
@@ -349,8 +419,8 @@ export async function exportSlicedPdf({
       pageCtx.rotate(-Math.PI / 2);
       pageCtx.drawImage(canvas, 0, 0);
 
-      pageImageWidthIn = tile.heightIn;
-      pageImageHeightIn = tile.widthIn;
+      pageImageWidthIn = printableBox.heightIn;
+      pageImageHeightIn = printableBox.widthIn;
     }
 
     const imageDataUrl = pageCanvas.toDataURL("image/jpeg", 0.92);

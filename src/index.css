@@ -36,10 +36,6 @@ body {
 }
 
 @media (max-width: 720px) {
-  .preview-gesture-guidance {
-    display: none !important;
-  }
-
   .mobile-touch-mode {
     position: absolute;
     top: 7px;

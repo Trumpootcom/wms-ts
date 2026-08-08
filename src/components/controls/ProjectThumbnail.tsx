@@ -11,11 +11,11 @@ export default function ProjectThumbnail({ blob, name }: { blob?: Blob; name: st
   }, [url]);
 
   return url ? (
-    <img src={url} alt="" style={{ width: "64px", height: "44px", display: "block", objectFit: "cover", borderRadius: "4px" }} />
+    <img src={url} alt="" style={{ width: "64px", height: "44px", display: "block", objectFit: "cover", borderRadius: 0 }} />
   ) : (
     <div
       aria-label={`${name} has no thumbnail`}
-      style={{ width: "64px", height: "44px", display: "grid", placeItems: "center", borderRadius: "4px", background: theme.control.resetBackground, color: theme.panel.mutedText, fontSize: "20px" }}
+      style={{ width: "64px", height: "44px", display: "grid", placeItems: "center", borderRadius: 0, background: theme.control.resetBackground, color: theme.panel.mutedText, fontSize: "20px" }}
     >
       ◫
     </div>

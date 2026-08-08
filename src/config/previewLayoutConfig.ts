@@ -1,6 +1,6 @@
 export const PREVIEW_LAYOUT_CONFIG = {
-  paddingLeftRightPx: 8,
-  paddingTopPx: 70,
-  paddingBottomPx: 8,
-  paddingOverlayPx: 8,
+  paddingLeftRightPx: 5,
+  paddingTopPx: 60,
+  paddingBottomPx: 5,
+  paddingOverlayPx: 5,
 } as const;

@@ -17,6 +17,7 @@ import ControlRowShell from "../ui/ControlRowShell.tsx";
 import GridStyleGlyph from "../ui/GridStyleGlyph.tsx";
 import { DualValueControlRow } from "../ui/ValueControlRows.tsx";
 import { SingleValueControlRow } from "../ui/ValueControlRows.tsx";
+import { CycleValueControlRow } from "../ui/ValueControlRows.tsx";
 import { getBottomControl } from "../bottomControls/controlRegistry.ts";
 import {
   isoDisplayAngleFromInternal,
@@ -109,6 +110,24 @@ export default function GridControls({
           }}
         />
       </ControlRowShell>
+      <CycleValueControlRow
+        label="Grid Blend"
+        disabled={!slicer.imageUrl}
+        value={slicer.gridColor === "difference" ? "difference" : "normal"}
+        defaultValue="normal"
+        options={[
+          { value: "normal", label: "Normal" },
+          { value: "difference", label: "Difference" },
+        ]}
+        onChange={(value) => slicer.setGridColor(
+          value === "difference"
+            ? "difference"
+            : gridColorFromHueLightness(
+                GRID_COLOR_PICKER_CONFIG.defaultHue,
+                GRID_COLOR_PICKER_CONFIG.defaultLightness,
+              ),
+        )}
+      />
       {gridCountXAxis && gridCountYAxis && <DualValueControlRow
         label="Columns · Rows"
         selected={selectedControlId === "grid-scale"}

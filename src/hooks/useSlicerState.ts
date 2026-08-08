@@ -35,10 +35,13 @@ import type {
   GridMode,
   GridSize,
   ImageAdjustments,
+  ImageRotation,
   SliceOrientation,
   SliceSize,
 } from "../slicer/types.ts";
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
+import { buildImageViewRect } from "../slicer/imageView.ts";
+import { getRotatedDimensions } from "../slicer/imageRotation.ts";
 
 const DEFAULT_IMAGE_ADJUSTMENTS: ImageAdjustments = {
   brightness: IMAGE_ADJUSTMENT_CONFIG.brightness.neutral,
@@ -109,8 +112,14 @@ export function useSlicerState() {
 
   const [imageAdjustments, setImageAdjustments] =
     useState<ImageAdjustments>(DEFAULT_IMAGE_ADJUSTMENTS);
+  const [imageRotation, setImageRotationState] = useState<ImageRotation>("0");
+  const rotatedImageAspectRatio =
+    imageAspectRatio !== null &&
+    (imageRotation === "90ccw" || imageRotation === "90cw")
+      ? 1 / imageAspectRatio
+      : imageAspectRatio;
 
-  const [imageZoom, setImageZoom] = useState<number>(
+  const [imageZoom, setImageZoomState] = useState<number>(
     IMAGE_ADJUSTMENT_CONFIG.zoom.neutral,
   );
   const [imageOffsetX, setImageOffsetX] = useState(0);
@@ -122,6 +131,7 @@ export function useSlicerState() {
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     try {
@@ -132,30 +142,89 @@ export function useSlicerState() {
       setSourcePixelHeight(prepared.height);
 
       const aspect = prepared.width / prepared.height;
-      setImageAspectRatio(aspect);
-      setImageUrl(url);
-      setImageBlob(prepared.blob);
-      setImageFileName(file.name || "map-image");
-      setProjectName(file.name.replace(/\.[^.]+$/, "") || "WMS Saved Map");
-      setActiveLocalProjectId(null);
-      setGridSizeIn(1);
+      const nextProjectName =
+        file.name.replace(/\.[^.]+$/, "") || "WMS Saved Map";
+      let nextPrintedWidthIn = printedWidthIn;
+      let nextPrintedHeightIn = printedHeightIn;
 
       if (maintainAspectRatio) {
-        const adjustedHeight = clamp(
+        nextPrintedHeightIn = clamp(
           roundToTenth(printedWidthIn / aspect),
           MIN_SIZE_IN,
           MAX_SIZE_IN,
         );
-        const adjustedWidth = clamp(
-          roundToTenth(adjustedHeight * aspect),
+        nextPrintedWidthIn = clamp(
+          roundToTenth(nextPrintedHeightIn * aspect),
           MIN_SIZE_IN,
           MAX_SIZE_IN,
         );
-
-        setPrintedHeightIn(adjustedHeight);
-        setPrintedWidthIn(adjustedWidth);
       }
-      setExportMessage(prepared.rotated ? "Landscape image rotated to portrait." : "Image loaded.");
+
+      setImageAspectRatio(aspect);
+      setImageUrl(url);
+      setImageBlob(prepared.blob);
+      setImageFileName(file.name || "map-image");
+      setProjectName(nextProjectName);
+      setGridSizeIn(1);
+      setImageAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
+      setImageRotationState("0");
+      setImageZoomState(IMAGE_ADJUSTMENT_CONFIG.zoom.neutral);
+      setImageOffsetX(0);
+      setImageOffsetY(0);
+
+      if (maintainAspectRatio) {
+        setPrintedHeightIn(nextPrintedHeightIn);
+        setPrintedWidthIn(nextPrintedWidthIn);
+      }
+
+      const projectBlob = await createProjectFile({
+        projectName: nextProjectName,
+        mapName: nextProjectName,
+        imageBlob: prepared.blob,
+        imageFileName: file.name || "map-image",
+        sourcePixelWidth: prepared.width,
+        sourcePixelHeight: prepared.height,
+        settings: {
+          printedWidthIn: nextPrintedWidthIn,
+          printedHeightIn: nextPrintedHeightIn,
+          maintainAspectRatio,
+          gridMode,
+          gridPerspectiveAngle,
+          gridRotation,
+          gridColor,
+          gridSizeIn: 1,
+          gridPhaseX,
+          gridPhaseY,
+          gridLineThickness,
+          sliceSize,
+          sliceOrientation,
+          pageSetup: buildSavedPageSetup(sliceSize, sliceOrientation),
+          imageAdjustments: DEFAULT_IMAGE_ADJUSTMENTS,
+          imageRotation: "0",
+          imageZoom: IMAGE_ADJUSTMENT_CONFIG.zoom.neutral,
+          imageOffsetX: 0,
+          imageOffsetY: 0,
+          exportDpi: EXPORT_DPI,
+        },
+      });
+      const thumbnailBlob = await createProjectThumbnail(
+        prepared.blob,
+        DEFAULT_IMAGE_ADJUSTMENTS,
+        "0",
+      );
+      const saved = await saveLocalProject(
+        projectBlob,
+        nextProjectName,
+        null,
+        thumbnailBlob,
+      );
+      setActiveLocalProjectId(saved.id);
+      await refreshLocalProjects();
+      setExportMessage(
+        prepared.rotated
+          ? "New project created; landscape image rotated to portrait."
+          : "New project created.",
+      );
     } catch (error) {
       console.error(error);
       setExportMessage("Image load failed.");
@@ -187,12 +256,12 @@ export function useSlicerState() {
   function updateWidth(nextWidthRaw: number) {
     const nextWidth = clamp(roundToTenth(nextWidthRaw), MIN_SIZE_IN, MAX_SIZE_IN);
 
-    if (maintainAspectRatio && imageAspectRatio) {
-      let nextHeight = roundToTenth(nextWidth / imageAspectRatio);
+    if (maintainAspectRatio && rotatedImageAspectRatio) {
+      let nextHeight = roundToTenth(nextWidth / rotatedImageAspectRatio);
       nextHeight = clamp(nextHeight, MIN_SIZE_IN, MAX_SIZE_IN);
 
       const adjustedWidth = clamp(
-        roundToTenth(nextHeight * imageAspectRatio),
+        roundToTenth(nextHeight * rotatedImageAspectRatio),
         MIN_SIZE_IN,
         MAX_SIZE_IN,
       );
@@ -212,12 +281,12 @@ export function useSlicerState() {
       MAX_SIZE_IN,
     );
 
-    if (maintainAspectRatio && imageAspectRatio) {
-      let nextWidth = roundToTenth(nextHeight * imageAspectRatio);
+    if (maintainAspectRatio && rotatedImageAspectRatio) {
+      let nextWidth = roundToTenth(nextHeight * rotatedImageAspectRatio);
       nextWidth = clamp(nextWidth, MIN_SIZE_IN, MAX_SIZE_IN);
 
       const adjustedHeight = clamp(
-        roundToTenth(nextWidth / imageAspectRatio),
+        roundToTenth(nextWidth / rotatedImageAspectRatio),
         MIN_SIZE_IN,
         MAX_SIZE_IN,
       );
@@ -238,12 +307,12 @@ export function useSlicerState() {
   function updateMaintainAspectRatio(checked: boolean) {
     setMaintainAspectRatio(checked);
 
-    if (checked && imageAspectRatio) {
-      let nextHeight = roundToTenth(printedWidthIn / imageAspectRatio);
+    if (checked && rotatedImageAspectRatio) {
+      let nextHeight = roundToTenth(printedWidthIn / rotatedImageAspectRatio);
       nextHeight = clamp(nextHeight, MIN_SIZE_IN, MAX_SIZE_IN);
 
       const adjustedWidth = clamp(
-        roundToTenth(nextHeight * imageAspectRatio),
+        roundToTenth(nextHeight * rotatedImageAspectRatio),
         MIN_SIZE_IN,
         MAX_SIZE_IN,
       );
@@ -269,19 +338,19 @@ export function useSlicerState() {
   );
 
   const sourceSizeReport = useMemo(() => {
-    if (!imageAspectRatio) return null;
+    if (!rotatedImageAspectRatio) return null;
 
     const printedAspect = printedWidthIn / printedHeightIn;
 
     let sourceWidthIn: number;
     let sourceHeightIn: number;
 
-    if (imageAspectRatio >= printedAspect) {
+    if (rotatedImageAspectRatio >= printedAspect) {
       sourceHeightIn = printedHeightIn;
-      sourceWidthIn = printedHeightIn * imageAspectRatio;
+      sourceWidthIn = printedHeightIn * rotatedImageAspectRatio;
     } else {
       sourceWidthIn = printedWidthIn;
-      sourceHeightIn = printedWidthIn / imageAspectRatio;
+      sourceHeightIn = printedWidthIn / rotatedImageAspectRatio;
     }
 
     const stretchX = (printedWidthIn / sourceWidthIn) * 100;
@@ -293,7 +362,7 @@ export function useSlicerState() {
       stretchX,
       stretchY,
     };
-  }, [imageAspectRatio, printedWidthIn, printedHeightIn]);
+  }, [rotatedImageAspectRatio, printedWidthIn, printedHeightIn]);
 
   async function handleExportPdf() {
     if (!imageUrl) {
@@ -321,6 +390,7 @@ export function useSlicerState() {
         gridPerspectiveAngle,
         gridRotation,
         imageAdjustments,
+        imageRotation,
         imageZoom,
         imageOffsetX,
         imageOffsetY,
@@ -365,6 +435,7 @@ export function useSlicerState() {
           sliceOrientation,
           pageSetup: buildSavedPageSetup(sliceSize, sliceOrientation),
           imageAdjustments,
+          imageRotation,
           imageZoom,
           imageOffsetX,
           imageOffsetY,
@@ -399,7 +470,7 @@ export function useSlicerState() {
     try {
       const projectBlob = await buildCurrentProjectBlob();
       const thumbnailBlob = imageBlob
-        ? await createProjectThumbnail(imageBlob, imageAdjustments)
+        ? await createProjectThumbnail(imageBlob, imageAdjustments, imageRotation)
         : undefined;
       const saved = await saveLocalProject(
         projectBlob,
@@ -439,7 +510,8 @@ export function useSlicerState() {
       );
       setSliceOrientation(settings.sliceOrientation);
       setImageAdjustments(normalizeImageAdjustments(settings.imageAdjustments));
-      setImageZoom(settings.imageZoom);
+      setImageRotationState(settings.imageRotation ?? "0");
+      setImageZoomState(settings.imageZoom);
       setImageOffsetX(settings.imageOffsetX);
       setImageOffsetY(settings.imageOffsetY);
       return project;
@@ -457,6 +529,7 @@ export function useSlicerState() {
       const thumbnailBlob = await createProjectThumbnail(
         opened.imageBlob,
         normalizeImageAdjustments(opened.settings.imageAdjustments),
+        opened.settings.imageRotation ?? "0",
       );
       const imported = await saveLocalProject(
         file,
@@ -520,11 +593,84 @@ export function useSlicerState() {
   function resetImageAdjustments() {
     setImageAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
   }
+
+  function setImageZoom(nextZoomRaw: number) {
+    const nextZoom = clamp(
+      nextZoomRaw,
+      IMAGE_ADJUSTMENT_CONFIG.zoom.min,
+      IMAGE_ADJUSTMENT_CONFIG.zoom.max,
+    );
+    if (nextZoom === imageZoom) return;
+
+    if (sourcePixelWidth && sourcePixelHeight) {
+      const source = getRotatedDimensions(
+        sourcePixelWidth,
+        sourcePixelHeight,
+        imageRotation,
+      );
+      const currentView = buildImageViewRect({
+        sourceImageWidth: source.width,
+        sourceImageHeight: source.height,
+        printedWidthIn,
+        printedHeightIn,
+        imageZoom,
+        imageOffsetX,
+        imageOffsetY,
+      });
+      const nextCenteredView = buildImageViewRect({
+        sourceImageWidth: source.width,
+        sourceImageHeight: source.height,
+        printedWidthIn,
+        printedHeightIn,
+        imageZoom: nextZoom,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+      });
+      const currentCenterX = currentView.sourceX + currentView.sourceWidth / 2;
+      const currentCenterY = currentView.sourceY + currentView.sourceHeight / 2;
+      const sourceCenterX = source.width / 2;
+      const sourceCenterY = source.height / 2;
+      const maxOffsetX = Math.max(0, (source.width - nextCenteredView.sourceWidth) / 2);
+      const maxOffsetY = Math.max(0, (source.height - nextCenteredView.sourceHeight) / 2);
+
+      setImageOffsetX(
+        maxOffsetX > 0
+          ? clamp(((currentCenterX - sourceCenterX) / maxOffsetX) * 100, -100, 100)
+          : 0,
+      );
+      setImageOffsetY(
+        maxOffsetY > 0
+          ? clamp(((currentCenterY - sourceCenterY) / maxOffsetY) * 100, -100, 100)
+          : 0,
+      );
+    }
+
+    setImageZoomState(nextZoom);
+  }
+
+  function setImageRotation(nextRotation: ImageRotation) {
+    if (nextRotation === imageRotation) return;
+
+    const currentIsQuarterTurn =
+      imageRotation === "90ccw" || imageRotation === "90cw";
+    const nextIsQuarterTurn =
+      nextRotation === "90ccw" || nextRotation === "90cw";
+
+    if (currentIsQuarterTurn !== nextIsQuarterTurn) {
+      setPrintedWidthIn(printedHeightIn);
+      setPrintedHeightIn(printedWidthIn);
+      setSliceOrientation((current) =>
+        current === "portrait" ? "landscape" : "portrait",
+      );
+    }
+
+    setImageRotationState(nextRotation);
+  }
   return {
     imageUrl,
     imageBlob,
     imageFileName,
-    imageAspectRatio,
+    imageAspectRatio: rotatedImageAspectRatio,
     sourcePixelWidth,
     sourcePixelHeight,
 
@@ -557,6 +703,7 @@ export function useSlicerState() {
     activeLocalProjectId,
 
     imageAdjustments,
+    imageRotation,
 
     setGridMode,
     setGridPerspectiveAngle,
@@ -572,6 +719,7 @@ export function useSlicerState() {
     setImageZoom,
     setImageOffsetX,
     setImageOffsetY,
+    setImageRotation,
 
     handleFileUpload,
     handleSaveProject,
