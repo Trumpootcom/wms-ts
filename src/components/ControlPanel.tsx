@@ -3,17 +3,24 @@ import GridControls from "./controls/GridControls.tsx";
 import ImageControls from "./controls/ImageControls.tsx";
 import OutputControls from "./controls/OutputControls.tsx";
 import ProjectsPane, { ProjectActions } from "./controls/ProjectsPane.tsx";
+import type { HelpTopic } from "../help/topics.ts";
 
 type ControlPanelProps = {
   slicer: ReturnType<typeof useSlicerState>;
   selectedImageControlId: string;
   onSelectedImageControlChange: (controlId: string) => void;
+  activeHelpTopic: HelpTopic | null;
+  onToggleHelp: (topic: HelpTopic) => void;
+  onShowHistory: (projectId: string) => void;
 };
 
 function ControlPanel({
   slicer,
   selectedImageControlId,
   onSelectedImageControlChange,
+  activeHelpTopic,
+  onToggleHelp,
+  onShowHistory,
 }: ControlPanelProps) {
   return (
     <aside
@@ -38,21 +45,27 @@ function ControlPanel({
           overscrollBehavior: "contain",
         }}
       >
-        <ProjectsPane slicer={slicer} showActions={false} />
+        <ProjectsPane slicer={slicer} showActions={false} onHelp={() => onToggleHelp("projects")} helpActive={activeHelpTopic === "projects"} onShowHistory={onShowHistory} />
         <ImageControls
           slicer={slicer}
           selectedControlId={selectedImageControlId}
           onSelectedControlChange={onSelectedImageControlChange}
+          onHelp={() => onToggleHelp("image")}
+          helpActive={activeHelpTopic === "image"}
         />
         <GridControls
           slicer={slicer}
           selectedControlId={selectedImageControlId}
           onSelectedControlChange={onSelectedImageControlChange}
+          onHelp={() => onToggleHelp("grid")}
+          helpActive={activeHelpTopic === "grid"}
         />
         <OutputControls
           slicer={slicer}
           selectedControlId={selectedImageControlId}
           onSelectedControlChange={onSelectedImageControlChange}
+          onHelp={() => onToggleHelp("output")}
+          helpActive={activeHelpTopic === "output"}
         />
       </div>
     </aside>

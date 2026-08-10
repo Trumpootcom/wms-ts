@@ -15,6 +15,7 @@ import {
   GRID_LINE_STYLE_ORDER,
 } from "../../slicer/gridLinePatternConfig.ts";
 import GridStyleGlyph from "../ui/GridStyleGlyph.tsx";
+import { curveValue } from "../../slicer/imageAdjustments.ts";
 
 export type VectorTouchPadValue = {
   x?: number;
@@ -28,7 +29,9 @@ type VectorTouchPadProps = {
   value: VectorTouchPadValue;
   onChange: (value: VectorTouchPadValue) => void;
   onCommit?: (value: VectorTouchPadValue) => void;
-  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
+  onInteractionStart?: () => void;
+  onInteractionEnd?: () => void;
+  surface?: "vector" | "curve" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
   constraintAspectRatio?: number;
   resetValue?: VectorTouchPadValue;
   pageGridSize?: { width: number; height: number };
@@ -120,6 +123,8 @@ export default function VectorTouchPad({
   value,
   onChange,
   onCommit,
+  onInteractionStart,
+  onInteractionEnd,
   surface = "vector",
   constraintAspectRatio,
   resetValue,
@@ -197,6 +202,19 @@ export default function VectorTouchPad({
   const pageHeight = yAxis
     ? clamp(value.y ?? yAxis.neutral, 0, yAxis.max) / yAxis.max * surfaceSize.height
     : 0;
+  const curvePath = surface === "curve"
+    ? Array.from({ length: 65 }, (_, index) => {
+        const inputValue = index / 64 * 255;
+        const outputValue = curveValue(
+          inputValue,
+          value.x ?? xAxis?.neutral ?? 128,
+          value.y ?? yAxis?.neutral ?? 128,
+        );
+        const x = inputValue / 255 * surfaceSize.width;
+        const y = surfaceSize.height - outputValue / 255 * surfaceSize.height;
+        return `${index === 0 ? "M" : "L"} ${x} ${y}`;
+      }).join(" ")
+    : "";
   const markerLeft = angularSurface
     ? Math.cos(cornerAngleRadians) * 92
     : singleAxis
@@ -604,6 +622,7 @@ export default function VectorTouchPad({
       onKeyDown={handleKeyDown}
       onPointerDown={(event) => {
         event.preventDefault();
+        onInteractionStart?.();
         event.currentTarget.setPointerCapture(event.pointerId);
         gestureRef.current = {
           pointerId: event.pointerId,
@@ -645,6 +664,7 @@ export default function VectorTouchPad({
           onChange(committedValue);
         }
         onCommit?.(committedValue);
+        onInteractionEnd?.();
         gestureRef.current = null;
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
           event.currentTarget.releasePointerCapture(event.pointerId);
@@ -653,6 +673,7 @@ export default function VectorTouchPad({
       onPointerCancel={() => {
         gestureRef.current = null;
         onCommit?.(interactionValueRef.current);
+        onInteractionEnd?.();
       }}
       style={{
         gridColumn: 2,
@@ -985,6 +1006,45 @@ export default function VectorTouchPad({
                 vectorEffect="non-scaling-stroke"
               />
             ))}
+          </svg>
+        )}
+        {surface === "curve" && (
+          <svg
+            aria-hidden="true"
+            viewBox={`0 0 ${surfaceSize.width} ${surfaceSize.height}`}
+            preserveAspectRatio="none"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+          >
+            {Array.from({ length: 7 }, (_, index) => {
+              const x = (index + 1) / 8 * surfaceSize.width;
+              const y = (index + 1) / 8 * surfaceSize.height;
+              return (
+                <g key={`curve-grid-${index}`}>
+                  <line x1={x} y1="0" x2={x} y2={surfaceSize.height} stroke="hsl(42 20% 20% / 22%)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                  <line x1="0" y1={y} x2={surfaceSize.width} y2={y} stroke="hsl(42 20% 20% / 22%)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                </g>
+              );
+            })}
+            <line
+              x1="0"
+              y1={surfaceSize.height}
+              x2={surfaceSize.width}
+              y2="0"
+              stroke="hsl(215 18% 42% / 72%)"
+              strokeWidth="1.25"
+              vectorEffect="non-scaling-stroke"
+            />
+            <path
+              d={curvePath}
+              fill="none"
+              stroke="hsl(42 25% 14%)"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx="0" cy={surfaceSize.height} r="3" fill={theme.control.selectedBackground} stroke={theme.control.selectedBorder} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+            <circle cx={surfaceSize.width} cy="0" r="3" fill={theme.control.selectedBackground} stroke={theme.control.selectedBorder} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
           </svg>
         )}
         {surface === "grid-style" && (

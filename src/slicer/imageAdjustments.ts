@@ -8,16 +8,53 @@ function clampByte(value: number): number {
   return value;
 }
 
-function curveValue(value: number, input: number, output: number): number {
+function hermiteValue(
+  value: number,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  m0: number,
+  m1: number,
+) {
+  const span = x1 - x0;
+  if (span <= 0) return y1;
+  const t = (value - x0) / span;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y0 +
+    (t3 - 2 * t2 + t) * span * m0 +
+    (-2 * t3 + 3 * t2) * y1 +
+    (t3 - t2) * span * m1;
+}
+
+export function curveValue(value: number, input: number, output: number): number {
   const safeInput = clampByte(input);
   const safeOutput = clampByte(output);
-  if (value <= safeInput) {
-    return safeInput === 0 ? safeOutput : (value / safeInput) * safeOutput;
-  }
-  return safeInput === 255
-    ? safeOutput
-    : safeOutput +
-        ((value - safeInput) / (255 - safeInput)) * (255 - safeOutput);
+  if (safeInput <= 0) return value <= 0 ? safeOutput : safeOutput + value / 255 * (255 - safeOutput);
+  if (safeInput >= 255) return value >= 255 ? safeOutput : value / 255 * safeOutput;
+
+  const leftSpan = safeInput;
+  const rightSpan = 255 - safeInput;
+  const leftSecant = safeOutput / leftSpan;
+  const rightSecant = (255 - safeOutput) / rightSpan;
+  const angleBisectorSlope = Math.tan(
+    (Math.atan(leftSecant) + Math.atan(rightSecant)) / 2,
+  );
+  const middleSlope = leftSecant <= 0 || rightSecant <= 0
+    ? 0
+    : Math.min(
+        angleBisectorSlope,
+        1.5 * Math.min(leftSecant, rightSecant),
+      );
+  // These endpoint slopes reduce each Hermite section to a monotonic quadratic.
+  // Each side therefore bends in only one direction, avoiding an S near an anchor.
+  const startSlope = 2 * leftSecant - middleSlope;
+  const endSlope = 2 * rightSecant - middleSlope;
+
+  return clampByte(value <= safeInput
+    ? hermiteValue(value, 0, safeInput, 0, safeOutput, startSlope, middleSlope)
+    : hermiteValue(value, safeInput, 255, safeOutput, 255, middleSlope, endSlope));
 }
 
 export function applyImageAdjustmentsToImageData(

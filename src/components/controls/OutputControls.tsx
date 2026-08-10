@@ -6,19 +6,24 @@ import {
   DualValueControlRow,
 } from "../ui/ValueControlRows.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
+import SectionHelpButton from "../ui/SectionHelpButton.tsx";
 
 type OutputControlsProps = SlicerControlsProps & {
   selectedControlId: string;
   onSelectedControlChange: (controlId: string) => void;
+  onHelp?: () => void;
+  helpActive?: boolean;
 };
 
 export default function OutputControls({
   slicer,
   selectedControlId,
   onSelectedControlChange,
+  onHelp,
+  helpActive = false,
 }: OutputControlsProps) {
   return (
-    <PanelSection title="Output" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING}>
+    <PanelSection title="Output" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} titleAction={onHelp ? <SectionHelpButton section="Output" active={helpActive} onClick={onHelp} /> : null}>
       <div style={{ display: "grid", gap: `${CONTROL_DISPLAY_CONFIG.controlRowGapPx}px` }}>
       <DualValueControlRow
         label="Width · Height"

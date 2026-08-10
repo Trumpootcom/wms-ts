@@ -11,6 +11,7 @@ type PanelSectionProps = {
   titlePlacement?: "top" | "rail";
   railAttached?: boolean;
   flat?: boolean;
+  titleAction?: ReactNode;
 };
 
 function PanelSection({
@@ -22,6 +23,7 @@ function PanelSection({
   titlePlacement = "top",
   railAttached = false,
   flat = false,
+  titleAction,
 }: PanelSectionProps) {
   const usesTitleRail = titlePlacement === "rail";
   const usesDetachedTitleRail = usesTitleRail && !railAttached;
@@ -95,6 +97,7 @@ function PanelSection({
               height: "100%",
               minHeight: 0,
               display: "grid",
+              gridTemplateRows: "auto minmax(0, 1fr) auto",
               alignItems: "start",
               justifyItems: "center",
               paddingTop: "7px",
@@ -120,6 +123,11 @@ function PanelSection({
             >
               {title}
             </span>
+            {titleAction ? (
+              <div style={{ alignSelf: "end", paddingBottom: "5px" }}>
+                {titleAction}
+              </div>
+            ) : null}
           </div>
         ) : title}
       </div>

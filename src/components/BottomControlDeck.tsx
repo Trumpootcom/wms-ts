@@ -83,6 +83,8 @@ type BottomControlDeckProps = {
   setGridPhaseX: (value: number) => void;
   setGridPhaseY: (value: number) => void;
   setPaperSize: (width: number, height: number) => void;
+  beginHistoryTransaction?: () => void;
+  endHistoryTransaction?: () => void;
 };
 
 type DeckPaneProps = {
@@ -199,6 +201,8 @@ export default function BottomControlDeck({
   setGridPhaseX,
   setGridPhaseY,
   setPaperSize,
+  beginHistoryTransaction,
+  endHistoryTransaction,
 }: BottomControlDeckProps) {
   const [activeCategory, setActiveCategory] =
     useState<BottomMenuCategoryId>("image");
@@ -701,6 +705,8 @@ export default function BottomControlDeck({
             yAxis={activeControl.yAxis}
             value={displayedTouchPadValue}
             onChange={changeTouchPadValue}
+            onInteractionStart={beginHistoryTransaction}
+            onInteractionEnd={endHistoryTransaction}
             surface={activeControl.surface}
             constraintAspectRatio={
               activeControl.id === "grid-scale"

@@ -79,6 +79,7 @@ export type CreateProjectFileArgs = {
   sourcePixelWidth: number;
   sourcePixelHeight: number;
   settings: SavedMapSettings;
+  steps?: unknown;
 };
 
 export type OpenedProjectFile = {
@@ -89,6 +90,7 @@ export type OpenedProjectFile = {
   sourcePixelWidth: number;
   sourcePixelHeight: number;
   settings: SavedMapSettings;
+  steps?: unknown;
 };
 
 function getFileExtension(fileName: string, mimeType: string): string {
@@ -176,6 +178,7 @@ export async function createProjectFile({
   sourcePixelWidth,
   sourcePixelHeight,
   settings,
+  steps,
 }: CreateProjectFileArgs): Promise<Blob> {
   const mapId = "map-001";
   const extension = getFileExtension(imageFileName, imageBlob.type);
@@ -205,13 +208,14 @@ export async function createProjectFile({
   };
 
   const imageBytes = new Uint8Array(await imageBlob.arrayBuffer());
-  const zipBytes = zipSync(
-    {
+  const zipEntries: Record<string, Uint8Array> = {
       "project.json": strToU8(JSON.stringify(projectJson, null, 2)),
       [imagePath]: imageBytes,
-    },
-    { level: 6 },
-  );
+  };
+  if (steps !== undefined) {
+    zipEntries["steps.json"] = strToU8(JSON.stringify(steps, null, 2));
+  }
+  const zipBytes = zipSync(zipEntries, { level: 6 });
 
   return new Blob([toBlobPart(zipBytes)], { type: WMS_PROJECT_MIME_TYPE });
 }
@@ -233,6 +237,8 @@ export async function openProjectFile(file: Blob): Promise<OpenedProjectFile> {
   const imageBlob = new Blob([toBlobPart(imageBytes)], {
     type: activeMap.imageMimeType || "application/octet-stream",
   });
+  const stepsBytes = zipEntries["steps.json"];
+  const steps = stepsBytes ? JSON.parse(strFromU8(stepsBytes)) as unknown : undefined;
 
   return {
     projectName: projectJson.project.name,
@@ -245,6 +251,7 @@ export async function openProjectFile(file: Blob): Promise<OpenedProjectFile> {
     sourcePixelWidth: activeMap.sourcePixelWidth,
     sourcePixelHeight: activeMap.sourcePixelHeight,
     settings: activeMap.settings,
+    steps,
   };
 }
 

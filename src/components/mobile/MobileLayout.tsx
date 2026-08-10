@@ -7,16 +7,17 @@ import PreviewPanel from "../PreviewPanel.tsx";
 import ExportActions from "../controls/ExportActions.tsx";
 import ProjectsPane from "../controls/ProjectsPane.tsx";
 import SvgIcon from "../ui/SvgIcon.tsx";
+import HistoryBar from "../HistoryBar.tsx";
 import { MobileSegmentedControl, MobileSliderControl, type FocusedControl, type MobilePaneName } from "./MobileControls.tsx";
 
-type Props = { slicer: ReturnType<typeof useSlicerState> };
+type Props = { slicer: ReturnType<typeof useSlicerState>; onShowHistory: (projectId: string) => void };
 
 function DockIcon({ pane }: { pane: MobilePaneName }) {
   const symbols: Record<MobilePaneName, string> = { Projects: "▰", Image: "▧", Grid: "▦", Page: "▤", Export: "⇧" };
   return <span aria-hidden="true" style={{ fontSize: pane === "Export" ? "27px" : "24px", lineHeight: 1 }}>{symbols[pane]}</span>;
 }
 
-export default function MobileLayout({ slicer }: Props) {
+export default function MobileLayout({ slicer, onShowHistory }: Props) {
   const [activePane, setActivePane] = useState<MobilePaneName | null>(null);
   const [focused, setFocused] = useState<FocusedControl | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -87,8 +88,9 @@ export default function MobileLayout({ slicer }: Props) {
   }
 
   return (
-    <main style={{ minHeight: 0, display: "grid", gridTemplateRows: focused ? "minmax(0, 1fr) auto 58px" : activePane ? "minmax(180px, 1fr) minmax(72px, 45dvh) 58px" : "minmax(0, 1fr) 58px", overflow: "hidden", padding: "6px 6px max(6px, env(safe-area-inset-bottom))", gap: "6px", boxSizing: "border-box" }}>
+    <main style={{ minHeight: 0, display: "grid", gridTemplateRows: focused ? "minmax(0, 1fr) 40px auto 58px" : activePane ? "minmax(180px, 1fr) 40px minmax(72px, 45dvh) 58px" : "minmax(0, 1fr) 40px 58px", overflow: "hidden", padding: "6px 6px max(6px, env(safe-area-inset-bottom))", gap: "6px", boxSizing: "border-box" }}>
       <div style={{ minHeight: 0 }}><PreviewPanel imageUrl={slicer.imageUrl} printedWidthIn={slicer.printedWidthIn} printedHeightIn={slicer.printedHeightIn} gridMode={slicer.gridMode} gridPerspectiveAngle={slicer.gridPerspectiveAngle} gridRotation={slicer.gridRotation} gridColor={slicer.gridColor} gridSizeIn={slicer.gridSizeIn} gridPhaseX={slicer.gridPhaseX} gridPhaseY={slicer.gridPhaseY} gridLineThickness={slicer.gridLineThickness} sliceSize={slicer.sliceSize} sliceOrientation={slicer.sliceOrientation} sliceEstimate={slicer.sliceEstimate} sourceSizeReport={slicer.sourceSizeReport} sourcePixelWidth={slicer.sourcePixelWidth} sourcePixelHeight={slicer.sourcePixelHeight} exportDpi={slicer.exportDpi} imageAdjustments={slicer.imageAdjustments} imageRotation={slicer.imageRotation} imageZoom={slicer.imageZoom} imageOffsetX={slicer.imageOffsetX} imageOffsetY={slicer.imageOffsetY} setImageZoom={slicer.setImageZoom} setImageOffsetX={slicer.setImageOffsetX} setImageOffsetY={slicer.setImageOffsetY} setGridSizeIn={slicer.setGridSizeIn} setGridPhaseX={slicer.setGridPhaseX} setGridPhaseY={slicer.setGridPhaseY} setPaperSize={slicer.setPaperSize} /></div>
+      <HistoryBar canUndo={slicer.canUndo} canRedo={slicer.canRedo} canShowHistory={Boolean(slicer.activeLocalProjectId)} undoLabel={slicer.undoLabel} redoLabel={slicer.redoLabel} onUndo={slicer.undo} onRedo={slicer.redo} onShowHistory={() => slicer.activeLocalProjectId && onShowHistory(slicer.activeLocalProjectId)} />
       {activePane && <section style={{ minHeight: 0, display: "grid", gridTemplateRows: "40px minmax(0, 1fr)", border: `1px solid ${theme.panel.border}`, borderRadius: "8px", overflow: "hidden", background: theme.panel.background }}>
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 10px", background: theme.panel.headerBackground, borderBottom: `1px solid ${theme.panel.headerBorder}`, fontWeight: 800 }}>
           <span>{activePane}{focused ? ` › ${focused.label}` : ""}</span>

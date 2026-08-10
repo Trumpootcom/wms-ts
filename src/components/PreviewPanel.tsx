@@ -482,12 +482,12 @@ function PreviewPanel({
         minHeight: 0,
         minWidth: 0,
         overflow: "hidden",
+        borderRadius: "8px",
         display: "grid",
         padding: `${PREVIEW_LAYOUT_CONFIG.paddingTopPx}px ${PREVIEW_LAYOUT_CONFIG.paddingLeftRightPx}px ${PREVIEW_LAYOUT_CONFIG.paddingBottomPx}px`,
-        border: 0,
-        borderLeft: `1px solid ${theme.preview.border}`,
+        border: `1px solid ${theme.preview.border}`,
         background: theme.preview.surface,
-        boxShadow: "inset 9px 0 10px -10px hsl(42 25% 8% / 70%)",
+        /*boxShadow: "inset 0px 0px 8px 0px hsl(42 25% 8% / 70%)",*/
         boxSizing: "border-box",
       }}
       onWheel={handlePreviewWheel}

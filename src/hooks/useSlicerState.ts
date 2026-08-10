@@ -1,5 +1,5 @@
 // src/hooks/useSlicerState.ts
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildSliceEstimate,
   clamp,
@@ -11,6 +11,7 @@ import {
   createProjectFile,
   getProjectDownloadFileName,
   openProjectFile,
+  type SavedMapSettings,
 } from "../slicer/projectFile.ts";
 import {
   deleteLocalProject,
@@ -42,6 +43,241 @@ import type {
 import { IMAGE_ADJUSTMENT_CONFIG } from "../slicer/imageAdjustmentConfig.ts";
 import { buildImageViewRect } from "../slicer/imageView.ts";
 import { getRotatedDimensions } from "../slicer/imageRotation.ts";
+import { formatSigFigs } from "../utils/format.ts";
+import { isoDisplayAngleFromInternal } from "../slicer/gridControlConfig.ts";
+import {
+  GRID_LINE_STYLE_LABELS,
+  styleIndexFromGridMode,
+} from "../slicer/gridLinePatternConfig.ts";
+import {
+  createSessionHistory,
+  canRedoHistory,
+  canUndoHistory,
+  getRedoLabel,
+  getUndoLabel,
+  recordHistory,
+  recordHistoryEvent,
+  redoHistory,
+  undoHistory,
+  type SessionHistory,
+} from "../history/sessionHistory.ts";
+
+type HistorySnapshot = Omit<
+  SavedMapSettings,
+  "pageSetup" | "exportDpi" | "imageRotation"
+> & {
+  imageRotation: ImageRotation;
+};
+
+const HISTORY_COMMIT_DELAY_MS = 300;
+
+function historyLabel(before: HistorySnapshot, after: HistorySnapshot) {
+  const changed = <K extends keyof HistorySnapshot>(key: K) =>
+    JSON.stringify(before[key]) !== JSON.stringify(after[key]);
+
+  const number = (value: number) => formatSigFigs(value);
+  const pair = (
+    section: string,
+    label: string,
+    fromFirst: number,
+    fromSecond: number,
+    toFirst: number,
+    toSecond: number,
+  ) => `${section} - ${label} from (${number(fromFirst)}, ${number(fromSecond)}) to (${number(toFirst)}, ${number(toSecond)})`;
+  const value = (section: string, label: string, from: string, to: string) =>
+    `${section} - ${label} from ${from} to ${to}`;
+
+  if (changed("imageRotation")) {
+    const labels: Record<ImageRotation, string> = {
+      "0": "0°",
+      "90ccw": "90° CCW",
+      "180": "180°",
+      "90cw": "90° CW",
+    };
+    return value(
+      "Adjust Image",
+      "Rotation",
+      labels[before.imageRotation],
+      labels[after.imageRotation],
+    );
+  }
+
+  const adjustmentPairs: Array<{
+    label: string;
+    first: keyof ImageAdjustments;
+    second: keyof ImageAdjustments;
+  }> = [
+    { label: "Black · White", first: "levelsBlack", second: "levelsWhite" },
+    { label: "Input · Output", first: "curveInput", second: "curveOutput" },
+    { label: "Exposure · Contrast", first: "exposure", second: "contrast" },
+    { label: "Shadows · Highlights", first: "shadows", second: "highlights" },
+    { label: "Saturation · Vibrance", first: "saturation", second: "vibrance" },
+    { label: "Tilt X · Tilt Y", first: "tiltX", second: "tiltY" },
+  ];
+  const changedAdjustmentPair = adjustmentPairs.find(
+    ({ first, second }) =>
+      before.imageAdjustments[first] !== after.imageAdjustments[first] ||
+      before.imageAdjustments[second] !== after.imageAdjustments[second],
+  );
+  if (changedAdjustmentPair) {
+    const { label, first, second } = changedAdjustmentPair;
+    return pair(
+      "Adjust Image",
+      label,
+      before.imageAdjustments[first],
+      before.imageAdjustments[second],
+      after.imageAdjustments[first],
+      after.imageAdjustments[second],
+    );
+  }
+
+  const adjustmentSingles: Array<{ label: string; key: keyof ImageAdjustments }> = [
+    { label: "Brightness", key: "brightness" },
+    { label: "Gamma", key: "gamma" },
+    { label: "Perspective", key: "perspective" },
+  ];
+  const changedAdjustment = adjustmentSingles.find(
+    ({ key }) => before.imageAdjustments[key] !== after.imageAdjustments[key],
+  );
+  if (changedAdjustment) {
+    const { label, key } = changedAdjustment;
+    return value(
+      "Adjust Image",
+      label,
+      number(before.imageAdjustments[key]),
+      number(after.imageAdjustments[key]),
+    );
+  }
+
+  if (changed("imageZoom")) {
+    return value(
+      "Adjust Image",
+      "Zoom",
+      number(before.imageZoom),
+      number(after.imageZoom),
+    );
+  }
+  if (changed("imageOffsetX") || changed("imageOffsetY")) {
+    return pair(
+      "Adjust Image",
+      "Pan X · Pan Y",
+      before.imageOffsetX,
+      before.imageOffsetY,
+      after.imageOffsetX,
+      after.imageOffsetY,
+    );
+  }
+
+  if (changed("gridLineThickness") || changed("gridMode")) {
+    const styleLabel = (mode: GridMode) =>
+      GRID_LINE_STYLE_LABELS[styleIndexFromGridMode(mode)] ?? mode;
+    return `Adjust Grid - Width · Style from (${number(before.gridLineThickness)}, ${styleLabel(before.gridMode)}) to (${number(after.gridLineThickness)}, ${styleLabel(after.gridMode)})`;
+  }
+  if (changed("gridColor")) {
+    const label = before.gridColor === "difference" || after.gridColor === "difference"
+      ? "Grid Blend"
+      : "Color";
+    return value("Adjust Grid", label, before.gridColor, after.gridColor);
+  }
+  if (changed("gridSizeIn")) {
+    return value(
+      "Adjust Grid",
+      "Grid Size",
+      number(before.gridSizeIn),
+      number(after.gridSizeIn),
+    );
+  }
+  if (changed("gridPhaseX") || changed("gridPhaseY")) {
+    return pair(
+      "Adjust Grid",
+      "Pan X · Pan Y",
+      before.gridPhaseX,
+      before.gridPhaseY,
+      after.gridPhaseX,
+      after.gridPhaseY,
+    );
+  }
+  if (changed("gridRotation")) {
+    return value(
+      "Adjust Grid",
+      "Rotation",
+      number(before.gridRotation),
+      number(after.gridRotation),
+    );
+  }
+  if (changed("gridPerspectiveAngle")) {
+    return value(
+      "Adjust Grid",
+      "ISO Angle",
+      number(isoDisplayAngleFromInternal(before.gridPerspectiveAngle)),
+      number(isoDisplayAngleFromInternal(after.gridPerspectiveAngle)),
+    );
+  }
+
+  if (changed("printedWidthIn") || changed("printedHeightIn")) {
+    return pair(
+      "Adjust Output",
+      "Width · Height",
+      before.printedWidthIn,
+      before.printedHeightIn,
+      after.printedWidthIn,
+      after.printedHeightIn,
+    );
+  }
+  if (changed("maintainAspectRatio")) {
+    return value(
+      "Adjust Output",
+      "Maintain Aspect Ratio",
+      before.maintainAspectRatio ? "True" : "False",
+      after.maintainAspectRatio ? "True" : "False",
+    );
+  }
+  if (changed("sliceSize")) {
+    const labels: Record<SliceSize, string> = {
+      "8x10": "Letter",
+      "8x10.5": "Letter",
+      ledger: "Ledger",
+    };
+    return value(
+      "Adjust Output",
+      "Paper Size",
+      labels[before.sliceSize],
+      labels[after.sliceSize],
+    );
+  }
+  if (changed("sliceOrientation")) {
+    const display = (orientation: SliceOrientation) =>
+      orientation === "portrait" ? "Portrait" : "Landscape";
+    return value(
+      "Adjust Output",
+      "Orientation",
+      display(before.sliceOrientation),
+      display(after.sliceOrientation),
+    );
+  }
+  return "Edit project";
+}
+
+function historyMergeKey(before: HistorySnapshot, after: HistorySnapshot) {
+  if (before.imageRotation !== after.imageRotation) return undefined;
+  if (JSON.stringify(before.imageAdjustments) !== JSON.stringify(after.imageAdjustments)) {
+    return undefined;
+  }
+  if (before.imageZoom !== after.imageZoom) return "image.zoom";
+  if (
+    before.imageOffsetX !== after.imageOffsetX ||
+    before.imageOffsetY !== after.imageOffsetY
+  ) return "image.pan";
+  if (before.gridSizeIn !== after.gridSizeIn) return "grid.zoom";
+  if (before.gridPhaseX !== after.gridPhaseX || before.gridPhaseY !== after.gridPhaseY) {
+    return "grid.pan";
+  }
+  if (
+    before.printedWidthIn !== after.printedWidthIn ||
+    before.printedHeightIn !== after.printedHeightIn
+  ) return "paper.zoom";
+  return undefined;
+}
 
 const DEFAULT_IMAGE_ADJUSTMENTS: ImageAdjustments = {
   brightness: IMAGE_ADJUSTMENT_CONFIG.brightness.neutral,
@@ -129,11 +365,276 @@ export function useSlicerState() {
   const [gridPhaseX, setGridPhaseX] = useState<number>(0);
   const [gridPhaseY, setGridPhaseY] = useState<number>(0);
 
+  const historySnapshot = useMemo<HistorySnapshot>(() => ({
+    printedWidthIn,
+    printedHeightIn,
+    maintainAspectRatio,
+    gridMode,
+    gridPerspectiveAngle,
+    gridRotation,
+    gridColor,
+    gridSizeIn,
+    gridPhaseX,
+    gridPhaseY,
+    gridLineThickness,
+    sliceSize,
+    sliceOrientation,
+    imageAdjustments,
+    imageRotation,
+    imageZoom,
+    imageOffsetX,
+    imageOffsetY,
+  }), [
+    gridColor,
+    gridLineThickness,
+    gridMode,
+    gridPerspectiveAngle,
+    gridPhaseX,
+    gridPhaseY,
+    gridRotation,
+    gridSizeIn,
+    imageAdjustments,
+    imageOffsetX,
+    imageOffsetY,
+    imageRotation,
+    imageZoom,
+    maintainAspectRatio,
+    printedHeightIn,
+    printedWidthIn,
+    sliceOrientation,
+    sliceSize,
+  ]);
+  const historiesRef = useRef(new Map<string, SessionHistory<HistorySnapshot>>());
+  const historyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const historyTransactionRef = useRef<{
+    key: string;
+    before: HistorySnapshot;
+  } | null>(null);
+  const latestSnapshotRef = useRef(historySnapshot);
+  latestSnapshotRef.current = historySnapshot;
+  const projectTransitionRef = useRef(false);
+  const applyingHistoryRef = useRef(false);
+  const lastObservedRef = useRef<{ key: string; snapshot: HistorySnapshot } | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const activeHistoryKey = activeLocalProjectId ?? "__unassigned_project__";
+
+  function snapshotsMatch(a: HistorySnapshot, b: HistorySnapshot) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  function restoreProjectHistory(
+    value: unknown,
+    fallback: HistorySnapshot,
+  ): SessionHistory<HistorySnapshot> {
+    if (!value || typeof value !== "object") return createSessionHistory(fallback);
+    const candidate = value as Partial<SessionHistory<HistorySnapshot>>;
+    if (!Array.isArray(candidate.commands)) return createSessionHistory(fallback);
+    const commands = candidate.commands.filter((command) =>
+      command && typeof command.label === "string" && command.before && command.after
+    ).map((command) => ({
+      ...command,
+      before: { ...fallback, ...command.before, imageAdjustments: normalizeImageAdjustments(command.before.imageAdjustments) },
+      after: { ...fallback, ...command.after, imageAdjustments: normalizeImageAdjustments(command.after.imageAdjustments) },
+    }));
+    const pointer = Math.min(commands.length, Math.max(0, Number(candidate.pointer) || 0));
+    const savedPointer = Math.min(commands.length, Math.max(0, Number(candidate.savedPointer) || 0));
+    const persistedCurrent = candidate.current;
+    const current = persistedCurrent
+      ? { ...fallback, ...persistedCurrent, imageAdjustments: normalizeImageAdjustments(persistedCurrent.imageAdjustments) }
+      : pointer > 0
+        ? commands[pointer - 1].after
+        : fallback;
+    return { commands, pointer, savedPointer, current };
+  }
+
+  function recordSnapshot(
+    history: SessionHistory<HistorySnapshot>,
+    next: HistorySnapshot,
+  ) {
+    const mergeKey = historyMergeKey(history.current, next);
+    const previous = history.pointer === history.commands.length
+      ? history.commands.at(-1)
+      : undefined;
+    const labelFrom = mergeKey && previous?.mergeKey === mergeKey
+      ? previous.before
+      : history.current;
+    return recordHistory(
+      history,
+      next,
+      historyLabel(labelFrom, next),
+      mergeKey,
+    );
+  }
+
+  function cancelPendingHistoryCommit() {
+    if (historyTimerRef.current !== null) {
+      clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = null;
+    }
+  }
+
+  function applyHistorySnapshot(snapshot: HistorySnapshot) {
+    setPrintedWidthIn(snapshot.printedWidthIn);
+    setPrintedHeightIn(snapshot.printedHeightIn);
+    setMaintainAspectRatio(snapshot.maintainAspectRatio);
+    setGridMode(snapshot.gridMode);
+    setGridPerspectiveAngle(snapshot.gridPerspectiveAngle);
+    setGridRotation(snapshot.gridRotation);
+    setGridColor(snapshot.gridColor);
+    setGridSizeIn(snapshot.gridSizeIn);
+    setGridPhaseX(snapshot.gridPhaseX);
+    setGridPhaseY(snapshot.gridPhaseY);
+    setGridLineThickness(snapshot.gridLineThickness);
+    setSliceSize(snapshot.sliceSize);
+    setSliceOrientation(snapshot.sliceOrientation);
+    setImageAdjustments(snapshot.imageAdjustments);
+    setImageRotationState(snapshot.imageRotation);
+    setImageZoomState(snapshot.imageZoom);
+    setImageOffsetX(snapshot.imageOffsetX);
+    setImageOffsetY(snapshot.imageOffsetY);
+  }
+
+  function beginHistoryTransaction() {
+    if (!imageBlob || projectTransitionRef.current || historyTransactionRef.current) {
+      return;
+    }
+
+    cancelPendingHistoryCommit();
+    const key = activeHistoryKey;
+    let history = historiesRef.current.get(key);
+    if (!history) {
+      history = createSessionHistory(historySnapshot);
+      historiesRef.current.set(key, history);
+    } else if (!snapshotsMatch(history.current, historySnapshot)) {
+      history = recordSnapshot(history, historySnapshot);
+      historiesRef.current.set(key, history);
+      setHistoryRevision((revision) => revision + 1);
+    }
+
+    historyTransactionRef.current = { key, before: historySnapshot };
+  }
+
+  function endHistoryTransaction() {
+    const transaction = historyTransactionRef.current;
+    if (!transaction) return;
+
+    window.setTimeout(() => {
+      if (historyTransactionRef.current !== transaction) return;
+      historyTransactionRef.current = null;
+      if (projectTransitionRef.current || activeHistoryKey !== transaction.key) return;
+
+      const after = latestSnapshotRef.current;
+      const history = historiesRef.current.get(transaction.key);
+      if (!history || snapshotsMatch(transaction.before, after)) return;
+
+      historiesRef.current.set(
+        transaction.key,
+        recordSnapshot(history, after),
+      );
+      lastObservedRef.current = { key: transaction.key, snapshot: after };
+      setHistoryRevision((revision) => revision + 1);
+    }, 0);
+  }
+
+  function snapshotFromSavedSettings(settings: SavedMapSettings): HistorySnapshot {
+    return {
+      printedWidthIn: settings.printedWidthIn,
+      printedHeightIn: settings.printedHeightIn,
+      maintainAspectRatio: settings.maintainAspectRatio,
+      gridMode: settings.gridMode,
+      gridPerspectiveAngle: settings.gridPerspectiveAngle,
+      gridRotation: settings.gridRotation,
+      gridColor: settings.gridColor,
+      gridSizeIn: settings.gridSizeIn,
+      gridPhaseX: settings.gridPhaseX,
+      gridPhaseY: settings.gridPhaseY,
+      gridLineThickness: settings.gridLineThickness,
+      sliceSize: settings.sliceSize === "8x10" ? "8x10.5" : settings.sliceSize,
+      sliceOrientation: settings.sliceOrientation,
+      imageAdjustments: normalizeImageAdjustments(settings.imageAdjustments),
+      imageRotation: settings.imageRotation ?? "0",
+      imageZoom: settings.imageZoom,
+      imageOffsetX: settings.imageOffsetX,
+      imageOffsetY: settings.imageOffsetY,
+    };
+  }
+
+  useEffect(() => {
+    if (!imageBlob || projectTransitionRef.current) return;
+
+    const key = activeHistoryKey;
+    if (applyingHistoryRef.current) {
+      applyingHistoryRef.current = false;
+      lastObservedRef.current = { key, snapshot: historySnapshot };
+      return;
+    }
+
+    if (historyTransactionRef.current?.key === key) {
+      lastObservedRef.current = { key, snapshot: historySnapshot };
+      return;
+    }
+
+    const previousObservation = lastObservedRef.current;
+    if (previousObservation?.key !== key) {
+      if (!historiesRef.current.has(key)) {
+        historiesRef.current.set(key, createSessionHistory(historySnapshot));
+      }
+      lastObservedRef.current = { key, snapshot: historySnapshot };
+      setHistoryRevision((revision) => revision + 1);
+      return;
+    }
+
+    lastObservedRef.current = { key, snapshot: historySnapshot };
+    const history = historiesRef.current.get(key);
+    if (!history || snapshotsMatch(history.current, historySnapshot)) return;
+
+    cancelPendingHistoryCommit();
+    historyTimerRef.current = setTimeout(() => {
+      if (projectTransitionRef.current || activeHistoryKey !== key) return;
+      const currentHistory = historiesRef.current.get(key);
+      if (!currentHistory || snapshotsMatch(currentHistory.current, historySnapshot)) return;
+      historiesRef.current.set(
+        key,
+        recordSnapshot(currentHistory, historySnapshot),
+      );
+      historyTimerRef.current = null;
+      setHistoryRevision((revision) => revision + 1);
+    }, HISTORY_COMMIT_DELAY_MS);
+
+    return cancelPendingHistoryCommit;
+  }, [activeHistoryKey, historySnapshot, imageBlob]);
+
+  function undo() {
+    cancelPendingHistoryCommit();
+    const history = historiesRef.current.get(activeHistoryKey);
+    if (!history || !canUndoHistory(history)) return;
+    const updated = undoHistory(history);
+    historiesRef.current.set(activeHistoryKey, updated);
+    applyingHistoryRef.current = true;
+    lastObservedRef.current = { key: activeHistoryKey, snapshot: updated.current };
+    applyHistorySnapshot(updated.current);
+    setHistoryRevision((revision) => revision + 1);
+  }
+
+  function redo() {
+    cancelPendingHistoryCommit();
+    const history = historiesRef.current.get(activeHistoryKey);
+    if (!history || !canRedoHistory(history)) return;
+    const updated = redoHistory(history);
+    historiesRef.current.set(activeHistoryKey, updated);
+    applyingHistoryRef.current = true;
+    lastObservedRef.current = { key: activeHistoryKey, snapshot: updated.current };
+    applyHistorySnapshot(updated.current);
+    setHistoryRevision((revision) => revision + 1);
+  }
+
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
 
+    cancelPendingHistoryCommit();
+    projectTransitionRef.current = true;
     try {
       const prepared = await prepareMobileImage(file);
       const url = URL.createObjectURL(prepared.blob);
@@ -144,38 +645,61 @@ export function useSlicerState() {
       const aspect = prepared.width / prepared.height;
       const nextProjectName =
         file.name.replace(/\.[^.]+$/, "") || "WMS Saved Map";
-      let nextPrintedWidthIn = printedWidthIn;
-      let nextPrintedHeightIn = printedHeightIn;
-
-      if (maintainAspectRatio) {
-        nextPrintedHeightIn = clamp(
-          roundToTenth(printedWidthIn / aspect),
-          MIN_SIZE_IN,
-          MAX_SIZE_IN,
-        );
-        nextPrintedWidthIn = clamp(
-          roundToTenth(nextPrintedHeightIn * aspect),
-          MIN_SIZE_IN,
-          MAX_SIZE_IN,
-        );
-      }
+      const nextPrintedWidthIn = DEFAULT_WIDTH_IN;
+      const nextPrintedHeightIn = DEFAULT_HEIGHT_IN;
 
       setImageAspectRatio(aspect);
       setImageUrl(url);
       setImageBlob(prepared.blob);
       setImageFileName(file.name || "map-image");
       setProjectName(nextProjectName);
+      setPrintedWidthIn(nextPrintedWidthIn);
+      setPrintedHeightIn(nextPrintedHeightIn);
+      setMaintainAspectRatio(false);
+      setGridMode("line");
+      setGridRotation(0);
+      setGridPerspectiveAngle(0);
+      setGridColor("black");
       setGridSizeIn(1);
+      setGridPhaseX(0);
+      setGridPhaseY(0);
+      setGridLineThickness(1);
+      setSliceSize("8x10.5");
+      setSliceOrientation("portrait");
       setImageAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
       setImageRotationState("0");
       setImageZoomState(IMAGE_ADJUSTMENT_CONFIG.zoom.neutral);
       setImageOffsetX(0);
       setImageOffsetY(0);
 
-      if (maintainAspectRatio) {
-        setPrintedHeightIn(nextPrintedHeightIn);
-        setPrintedWidthIn(nextPrintedWidthIn);
-      }
+      const newSettings: SavedMapSettings = {
+        printedWidthIn: nextPrintedWidthIn,
+        printedHeightIn: nextPrintedHeightIn,
+        maintainAspectRatio: false,
+        gridMode: "line",
+        gridPerspectiveAngle: 0,
+        gridRotation: 0,
+        gridColor: "black",
+        gridSizeIn: 1,
+        gridPhaseX: 0,
+        gridPhaseY: 0,
+        gridLineThickness: 1,
+        sliceSize: "8x10.5",
+        sliceOrientation: "portrait",
+        pageSetup: buildSavedPageSetup("8x10.5", "portrait"),
+        imageAdjustments: DEFAULT_IMAGE_ADJUSTMENTS,
+        imageRotation: "0",
+        imageZoom: IMAGE_ADJUSTMENT_CONFIG.zoom.neutral,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+        exportDpi: EXPORT_DPI,
+      };
+      const newSnapshot = snapshotFromSavedSettings(newSettings);
+      let newHistory = recordHistoryEvent(
+        createSessionHistory(newSnapshot),
+        `NEW PROJECT FROM ${file.name || "map-image"}`,
+      );
+      newHistory = { ...newHistory, savedPointer: newHistory.pointer };
 
       const projectBlob = await createProjectFile({
         projectName: nextProjectName,
@@ -184,28 +708,8 @@ export function useSlicerState() {
         imageFileName: file.name || "map-image",
         sourcePixelWidth: prepared.width,
         sourcePixelHeight: prepared.height,
-        settings: {
-          printedWidthIn: nextPrintedWidthIn,
-          printedHeightIn: nextPrintedHeightIn,
-          maintainAspectRatio,
-          gridMode,
-          gridPerspectiveAngle,
-          gridRotation,
-          gridColor,
-          gridSizeIn: 1,
-          gridPhaseX,
-          gridPhaseY,
-          gridLineThickness,
-          sliceSize,
-          sliceOrientation,
-          pageSetup: buildSavedPageSetup(sliceSize, sliceOrientation),
-          imageAdjustments: DEFAULT_IMAGE_ADJUSTMENTS,
-          imageRotation: "0",
-          imageZoom: IMAGE_ADJUSTMENT_CONFIG.zoom.neutral,
-          imageOffsetX: 0,
-          imageOffsetY: 0,
-          exportDpi: EXPORT_DPI,
-        },
+        settings: newSettings,
+        steps: newHistory,
       });
       const thumbnailBlob = await createProjectThumbnail(
         prepared.blob,
@@ -218,7 +722,11 @@ export function useSlicerState() {
         null,
         thumbnailBlob,
       );
+      historiesRef.current.set(saved.id, newHistory);
+      lastObservedRef.current = { key: saved.id, snapshot: newSnapshot };
       setActiveLocalProjectId(saved.id);
+      setHistoryRevision((revision) => revision + 1);
+      projectTransitionRef.current = false;
       await refreshLocalProjects();
       setExportMessage(
         prepared.rotated
@@ -226,6 +734,7 @@ export function useSlicerState() {
           : "New project created.",
       );
     } catch (error) {
+      projectTransitionRef.current = false;
       console.error(error);
       setExportMessage("Image load failed.");
     }
@@ -407,7 +916,10 @@ export function useSlicerState() {
     }
   }
 
-  async function buildCurrentProjectBlob(name = projectName) {
+  async function buildCurrentProjectBlob(
+    name = projectName,
+    steps = historiesRef.current.get(activeHistoryKey),
+  ) {
     if (!imageBlob || !sourcePixelWidth || !sourcePixelHeight) {
       throw new Error("Please upload an image before saving a project.");
     }
@@ -441,6 +953,7 @@ export function useSlicerState() {
           imageOffsetY,
           exportDpi: EXPORT_DPI,
         },
+        steps,
       });
   }
 
@@ -456,7 +969,15 @@ export function useSlicerState() {
   async function handleExportProject() {
     setExportMessage("Exporting project...");
     try {
-      const projectBlob = await buildCurrentProjectBlob();
+      cancelPendingHistoryCommit();
+      let exportHistory = historiesRef.current.get(activeHistoryKey) ??
+        createSessionHistory(historySnapshot);
+      if (!snapshotsMatch(exportHistory.current, historySnapshot)) {
+        exportHistory = recordSnapshot(exportHistory, historySnapshot);
+        historiesRef.current.set(activeHistoryKey, exportHistory);
+        setHistoryRevision((revision) => revision + 1);
+      }
+      const projectBlob = await buildCurrentProjectBlob(projectName, exportHistory);
       downloadProject(projectBlob, projectName);
       setExportMessage("Project exported.");
     } catch (error) {
@@ -468,7 +989,20 @@ export function useSlicerState() {
   async function handleSaveProject() {
     setExportMessage("Saving project locally...");
     try {
-      const projectBlob = await buildCurrentProjectBlob();
+      const previousHistoryKey = activeHistoryKey;
+      cancelPendingHistoryCommit();
+      let savedHistory = historiesRef.current.get(previousHistoryKey) ??
+        createSessionHistory(historySnapshot);
+      if (!snapshotsMatch(savedHistory.current, historySnapshot)) {
+        savedHistory = recordSnapshot(savedHistory, historySnapshot);
+      }
+      savedHistory = recordHistoryEvent(savedHistory, "SAVE");
+      savedHistory = {
+        ...savedHistory,
+        savedPointer: savedHistory.pointer,
+        current: historySnapshot,
+      };
+      const projectBlob = await buildCurrentProjectBlob(projectName, savedHistory);
       const thumbnailBlob = imageBlob
         ? await createProjectThumbnail(imageBlob, imageAdjustments, imageRotation)
         : undefined;
@@ -479,6 +1013,9 @@ export function useSlicerState() {
         thumbnailBlob,
       );
       setActiveLocalProjectId(saved.id);
+      historiesRef.current.set(saved.id, savedHistory);
+      lastObservedRef.current = { key: saved.id, snapshot: historySnapshot };
+      setHistoryRevision((revision) => revision + 1);
       await refreshLocalProjects();
       setExportMessage("Project saved locally.");
     } catch (error) {
@@ -489,31 +1026,18 @@ export function useSlicerState() {
 
   async function applyOpenedProject(blob: Blob, localId?: string, localName?: string) {
       const project = await openProjectFile(blob);
-      const settings = project.settings;
+      const savedSnapshot = snapshotFromSavedSettings(project.settings);
+      const restoredHistory = restoreProjectHistory(project.steps, savedSnapshot);
+      if (localId && !historiesRef.current.has(localId)) {
+        historiesRef.current.set(localId, restoredHistory);
+      }
+      const settings = localId
+        ? historiesRef.current.get(localId)?.current ?? restoredHistory.current
+        : restoredHistory.current;
       await loadSavedImage(project.imageBlob, project.imageFileName);
       setProjectName(localName ?? project.projectName);
       setActiveLocalProjectId(localId ?? null);
-
-      setPrintedWidthIn(settings.printedWidthIn);
-      setPrintedHeightIn(settings.printedHeightIn);
-      setMaintainAspectRatio(settings.maintainAspectRatio);
-      setGridMode(settings.gridMode);
-      setGridPerspectiveAngle(settings.gridPerspectiveAngle);
-      setGridRotation(settings.gridRotation);
-      setGridColor(settings.gridColor);
-      setGridSizeIn(settings.gridSizeIn);
-      setGridPhaseX(settings.gridPhaseX);
-      setGridPhaseY(settings.gridPhaseY);
-      setGridLineThickness(settings.gridLineThickness);
-      setSliceSize(
-        settings.sliceSize === "8x10" ? "8x10.5" : settings.sliceSize,
-      );
-      setSliceOrientation(settings.sliceOrientation);
-      setImageAdjustments(normalizeImageAdjustments(settings.imageAdjustments));
-      setImageRotationState(settings.imageRotation ?? "0");
-      setImageZoomState(settings.imageZoom);
-      setImageOffsetX(settings.imageOffsetX);
-      setImageOffsetY(settings.imageOffsetY);
+      applyHistorySnapshot(settings);
       return project;
   }
 
@@ -523,6 +1047,8 @@ export function useSlicerState() {
     if (!file) return;
 
     setExportMessage("Opening project...");
+    cancelPendingHistoryCommit();
+    projectTransitionRef.current = true;
 
     try {
       const opened = await applyOpenedProject(file);
@@ -537,11 +1063,18 @@ export function useSlicerState() {
         null,
         thumbnailBlob,
       );
+      const importedSnapshot = snapshotFromSavedSettings(opened.settings);
+      const importedHistory = restoreProjectHistory(opened.steps, importedSnapshot);
+      historiesRef.current.set(imported.id, importedHistory);
+      lastObservedRef.current = { key: imported.id, snapshot: importedHistory.current };
       setActiveLocalProjectId(imported.id);
       setProjectName(imported.name);
+      projectTransitionRef.current = false;
+      setHistoryRevision((revision) => revision + 1);
       await refreshLocalProjects();
       setExportMessage("Project imported and added to Recent Projects.");
     } catch (error) {
+      projectTransitionRef.current = false;
       console.error(error);
       setExportMessage("Project open failed.");
     }
@@ -549,12 +1082,16 @@ export function useSlicerState() {
 
   async function handleOpenLocalProject(id: string) {
     setExportMessage("Opening local project...");
+    cancelPendingHistoryCommit();
+    projectTransitionRef.current = true;
     try {
       const stored = await getLocalProject(id);
       if (!stored) throw new Error("The local project no longer exists.");
       await applyOpenedProject(stored.blob, stored.id, stored.name);
+      projectTransitionRef.current = false;
       setExportMessage("Local project opened.");
     } catch (error) {
+      projectTransitionRef.current = false;
       console.error(error);
       setExportMessage("Local project open failed.");
     }
@@ -570,6 +1107,7 @@ export function useSlicerState() {
 
   async function handleDeleteLocalProject(id: string) {
     await deleteLocalProject(id);
+    historiesRef.current.delete(id);
     if (id === activeLocalProjectId) setActiveLocalProjectId(null);
     await refreshLocalProjects();
   }
@@ -578,6 +1116,19 @@ export function useSlicerState() {
     const stored = await getLocalProject(id);
     if (!stored) return;
     downloadProject(stored.blob, stored.name);
+  }
+
+  async function loadProjectHistory(id: string) {
+    if (historiesRef.current.has(id)) return;
+    const stored = await getLocalProject(id);
+    if (!stored) return;
+    const project = await openProjectFile(stored.blob);
+    const savedSnapshot = snapshotFromSavedSettings(project.settings);
+    historiesRef.current.set(
+      id,
+      restoreProjectHistory(project.steps, savedSnapshot),
+    );
+    setHistoryRevision((revision) => revision + 1);
   }
 
   function updateImageAdjustment<K extends keyof ImageAdjustments>(
@@ -666,6 +1217,30 @@ export function useSlicerState() {
 
     setImageRotationState(nextRotation);
   }
+
+  const activeHistory = historiesRef.current.get(activeHistoryKey);
+  const canUndo = Boolean(imageBlob && canUndoHistory(activeHistory));
+  const canRedo = Boolean(imageBlob && canRedoHistory(activeHistory));
+  const undoLabel = getUndoLabel(activeHistory);
+  const redoLabel = getRedoLabel(activeHistory);
+  const getProjectHistory = (projectId: string) => {
+    const history = historiesRef.current.get(projectId);
+    if (!history) return [];
+    return history.commands.map((command, index) => {
+      const match = command.label.match(/^(.*?) from (.*?) to (.*)$/i);
+      return {
+        step: index + 1,
+        command: match?.[1] ?? command.label,
+        from: match?.[2] ?? "",
+        to: match?.[3] ?? "",
+        redoable: index >= history.pointer,
+        savedBoundary: index + 1 === history.savedPointer,
+        undoable: command.undoable !== false,
+      };
+    });
+  };
+  void historyRevision;
+
   return {
     imageUrl,
     imageBlob,
@@ -704,6 +1279,17 @@ export function useSlicerState() {
 
     imageAdjustments,
     imageRotation,
+
+    canUndo,
+    canRedo,
+    undoLabel,
+    redoLabel,
+    getProjectHistory,
+    loadProjectHistory,
+    undo,
+    redo,
+    beginHistoryTransaction,
+    endHistoryTransaction,
 
     setGridMode,
     setGridPerspectiveAngle,

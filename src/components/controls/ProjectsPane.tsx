@@ -5,6 +5,7 @@ import { CONTROL_PANE_BODY_PADDING } from "../../config/controlDisplay.ts";
 import PanelSection from "../ui/PanelSection.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
 import ProjectThumbnail from "./ProjectThumbnail.tsx";
+import SectionHelpButton from "../ui/SectionHelpButton.tsx";
 
 const buttonStyle = {
   border: `1px solid ${theme.control.buttonBorder}`,
@@ -43,7 +44,7 @@ function ProjectMenu({ name, children }: { name: string; children: (close: () =>
     }
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const menuHeight = 142;
+    const menuHeight = 174;
     const top = rect.bottom + menuHeight <= window.innerHeight - 8
       ? rect.bottom + 4
       : Math.max(8, rect.top - menuHeight - 4);
@@ -157,15 +158,21 @@ export function ProjectActions({ slicer }: SlicerControlsProps) {
 
 type ProjectsPaneProps = SlicerControlsProps & {
   showActions?: boolean;
+  onHelp?: () => void;
+  helpActive?: boolean;
+  onShowHistory?: (projectId: string) => void;
 };
 
-export default function ProjectsPane({ slicer, showActions = true }: ProjectsPaneProps) {
+export default function ProjectsPane({ slicer, showActions = true, onHelp, helpActive = false, onShowHistory }: ProjectsPaneProps) {
   const paneHeightPx = PROJECT_LIST_HEIGHT_PX + (showActions ? 36 : 0);
+  const rows = [showActions ? "auto" : null, "minmax(0, 1fr)"]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div style={{ height: `${paneHeightPx}px`, minHeight: `${paneHeightPx}px` }}>
-    <PanelSection title="Projects" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} fillHeight>
-      <div style={{ height: "100%", minHeight: 0, display: "grid", gridTemplateRows: showActions ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)", gap: showActions ? "8px" : 0, overflow: "hidden" }}>
+    <PanelSection title="Projects" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} fillHeight titleAction={onHelp ? <SectionHelpButton section="Projects" active={helpActive} onClick={onHelp} /> : null}>
+      <div style={{ height: "100%", minHeight: 0, display: "grid", gridTemplateRows: rows, gap: showActions ? "4px" : 0, overflow: "hidden" }}>
       {showActions ? <ProjectActions slicer={slicer} /> : null}
 
       <div className="hidden-scrollbar" style={{ height: `${PROJECT_LIST_HEIGHT_PX}px`, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: `${PROJECT_ROW_HEIGHT_PX}px`, alignContent: "start", gap: 0, paddingRight: 0, overscrollBehavior: "contain" }}>
@@ -198,6 +205,7 @@ export default function ProjectsPane({ slicer, showActions = true }: ProjectsPan
                   <button type="button" onClick={() => { close(); void slicer.handleOpenLocalProject(project.id); }} style={{ padding: "6px 8px", border: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>Open</button>
                   <button type="button" onClick={() => { close(); const name = window.prompt("Project name", project.name); if (name) void slicer.handleRenameLocalProject(project.id, name); }} style={{ padding: "6px 8px", border: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>Rename</button>
                   <button type="button" onClick={() => { close(); void slicer.handleExportLocalProject(project.id); }} style={{ padding: "6px 8px", border: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>Export</button>
+                  <button type="button" onClick={() => { close(); onShowHistory?.(project.id); }} style={{ padding: "6px 8px", border: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>Show History</button>
                   <button type="button" onClick={() => { close(); if (window.confirm(`Delete “${project.name}” from this browser?`)) void slicer.handleDeleteLocalProject(project.id); }} style={{ padding: "6px 8px", border: 0, borderTop: `1px solid ${theme.control.border}`, background: "transparent", color: "hsl(5 70% 35%)", textAlign: "left", cursor: "pointer" }}>Delete</button>
                 </>}
               </ProjectMenu>

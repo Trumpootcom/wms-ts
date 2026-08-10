@@ -24,16 +24,21 @@ import {
   isoInternalAngleFromDisplay,
 } from "../../slicer/gridControlConfig.ts";
 import type { SlicerControlsProps } from "./controlTypes.ts";
+import SectionHelpButton from "../ui/SectionHelpButton.tsx";
 
 type GridControlsProps = SlicerControlsProps & {
   selectedControlId: string;
   onSelectedControlChange: (controlId: string) => void;
+  onHelp?: () => void;
+  helpActive?: boolean;
 };
 
 export default function GridControls({
   slicer,
   selectedControlId,
   onSelectedControlChange,
+  onHelp,
+  helpActive = false,
 }: GridControlsProps) {
   const selectedGridColor = gridColorToHueLightness(slicer.gridColor);
   const gridColorAtDefault =
@@ -50,7 +55,7 @@ export default function GridControls({
   const gridCountYAxis = gridCountControl?.yAxis;
 
   return (
-    <PanelSection title="Grid" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING}>
+    <PanelSection title="Grid" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} titleAction={onHelp ? <SectionHelpButton section="Grid" active={helpActive} onClick={onHelp} /> : null}>
       <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: `${CONTROL_DISPLAY_CONFIG.controlRowGapPx}px`, boxSizing: "border-box" }}>
       {widthAxis && styleAxis && <DualValueControlRow
         label="Width · Style"
@@ -85,7 +90,7 @@ export default function GridControls({
         }}
       />}
       <ControlRowShell
-        label="Hue · Lightness"
+        label="Color"
         selected={selectedControlId === "grid-color"}
         disabled={!slicer.imageUrl}
         atDefault={gridColorAtDefault}

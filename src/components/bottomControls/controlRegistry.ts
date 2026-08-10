@@ -41,7 +41,7 @@ export type BottomControlDefinition = {
   order: number;
   requiresImage?: boolean;
   description?: string;
-  surface?: "vector" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
+  surface?: "vector" | "curve" | "color" | "grid-style" | "corner-angle" | "side-angle" | "grid-count" | "page-size";
   xAxis?: BottomControlAxis;
   yAxis?: BottomControlAxis;
 };
@@ -180,6 +180,7 @@ export const BOTTOM_CONTROL_REGISTRY: readonly BottomControlDefinition[] = [
     kind: "vector",
     order: 7,
     requiresImage: true,
+    surface: "curve",
     xAxis: { label: "Input", min: imageConfig.curve.min, max: imageConfig.curve.max, step: imageConfig.curve.step, neutral: imageConfig.curve.neutralInput },
     yAxis: { label: "Output", min: imageConfig.curve.min, max: imageConfig.curve.max, step: imageConfig.curve.step, neutral: imageConfig.curve.neutralOutput, direction: "descending" },
   },

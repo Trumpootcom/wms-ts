@@ -8,10 +8,13 @@ import {
   CycleValueControlRow,
 } from "../ui/ValueControlRows.tsx";
 import type { SlicerControlsProps } from "./controlTypes.ts";
+import SectionHelpButton from "../ui/SectionHelpButton.tsx";
 
 type ImageControlsProps = SlicerControlsProps & {
   selectedControlId: string;
   onSelectedControlChange: (controlId: string) => void;
+  onHelp?: () => void;
+  helpActive?: boolean;
 };
 
 type PairDefinition = {
@@ -78,9 +81,11 @@ export default function ImageControls({
   slicer,
   selectedControlId,
   onSelectedControlChange,
+  onHelp,
+  helpActive = false,
 }: ImageControlsProps) {
   return (
-    <PanelSection title="Image" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING}>
+    <PanelSection title="Image" titlePlacement="rail" bodyPadding={CONTROL_PANE_BODY_PADDING} titleAction={onHelp ? <SectionHelpButton section="Image" active={helpActive} onClick={onHelp} /> : null}>
       <div style={{ width: "100%", minWidth: 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: `${CONTROL_DISPLAY_CONFIG.controlRowGapPx}px`, boxSizing: "border-box" }}>
         {PAIRS.map((pair) => {
           const selected = selectedControlId === pair.id;

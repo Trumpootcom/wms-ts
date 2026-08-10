@@ -9,6 +9,10 @@ import { buildInfo } from "./buildInfo.ts";
 import { theme } from "./theme.ts";
 import { useIsMobile } from "./hooks/useIsMobile.ts";
 import MobileLayout from "./components/mobile/MobileLayout.tsx";
+import HistoryBar from "./components/HistoryBar.tsx";
+import HelpPane from "./components/HelpPane.tsx";
+import type { HelpTopic } from "./help/topics.ts";
+import ProjectHistoryPane from "./components/ProjectHistoryPane.tsx";
 
 const titlebarHeightPx = 40;
 const titlebarLeftAspectRatio = 171 / 98;
@@ -19,17 +23,32 @@ function App() {
   const [selectedImageControlId, setSelectedImageControlId] = useState("levels");
   const isMobile = useIsMobile();
   const [isSplashOpen, setIsSplashOpen] = useState(true);
-  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [activeHelpTopic, setActiveHelpTopic] = useState<HelpTopic | null>(null);
+  const [historyProjectId, setHistoryProjectId] = useState<string | null>(null);
+  const historyProject = slicer.localProjects.find((project) => project.id === historyProjectId);
+
+  const toggleHelp = (topic: HelpTopic) => {
+    setHistoryProjectId(null);
+    setActiveHelpTopic((current) => current === topic ? null : topic);
+  };
+
+  const showProjectHistory = async (projectId: string) => {
+    await slicer.loadProjectHistory(projectId);
+    setActiveHelpTopic(null);
+    setHistoryProjectId(projectId);
+  };
 
   useEffect(() => {
-    if (!isSplashOpen && !isHelpOpen) {
+    if (!isSplashOpen && !activeHelpTopic && !historyProjectId) {
       return;
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (isHelpOpen) {
-          setIsHelpOpen(false);
+        if (activeHelpTopic) {
+          setActiveHelpTopic(null);
+        } else if (historyProjectId) {
+          setHistoryProjectId(null);
         } else {
           setIsSplashOpen(false);
         }
@@ -38,7 +57,27 @@ function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isHelpOpen, isSplashOpen]);
+  }, [activeHelpTopic, historyProjectId, isSplashOpen]);
+
+  useEffect(() => {
+    const handleHistoryShortcut = (event: KeyboardEvent) => {
+      if (activeHelpTopic || historyProjectId) return;
+      const key = event.key.toLowerCase();
+      if (!(event.ctrlKey || event.metaKey) || (key !== "z" && key !== "y")) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.matches("input, textarea, select") ||
+        target?.isContentEditable
+      ) return;
+
+      event.preventDefault();
+      if (key === "y" || event.shiftKey) slicer.redo();
+      else slicer.undo();
+    };
+
+    window.addEventListener("keydown", handleHistoryShortcut);
+    return () => window.removeEventListener("keydown", handleHistoryShortcut);
+  }, [activeHelpTopic, historyProjectId, slicer]);
 
   return (
     <div
@@ -112,9 +151,17 @@ function App() {
         </h1>
         <button
           type="button"
-          aria-label="Open hotkey help"
-          title="Hotkeys and controls"
-          onClick={() => setIsHelpOpen(true)}
+          aria-label={historyProjectId ? "Close history" : activeHelpTopic ? "Close help" : "Open help overview"}
+          aria-pressed={Boolean(activeHelpTopic || historyProjectId)}
+          title={historyProjectId ? "Close history" : activeHelpTopic ? "Close help" : "Help overview"}
+          onClick={() => {
+            if (activeHelpTopic || historyProjectId) {
+              setActiveHelpTopic(null);
+              setHistoryProjectId(null);
+            } else {
+              setActiveHelpTopic("overview");
+            }
+          }}
           style={{
             marginLeft: "auto",
             width: "28px",
@@ -287,10 +334,10 @@ function App() {
         </div>
       ) : null}
 
-      {isHelpOpen ? (
+      {window.location.pathname === "/__legacy-hotkey-help" ? (
         <div
           role="presentation"
-          onMouseDown={() => setIsHelpOpen(false)}
+          onMouseDown={() => setActiveHelpTopic(null)}
           style={{
             position: "fixed",
             inset: 0,
@@ -335,7 +382,7 @@ function App() {
               <button
                 type="button"
                 aria-label="Close hotkey help"
-                onClick={() => setIsHelpOpen(false)}
+                onClick={() => setActiveHelpTopic(null)}
                 style={{
                   marginLeft: "auto",
                   width: "26px",
@@ -411,7 +458,7 @@ function App() {
       ) : null}
 
       {isMobile ? (
-        <MobileLayout slicer={slicer} />
+        historyProjectId ? <ProjectHistoryPane projectName={historyProject?.name ?? "Project"} rows={slicer.getProjectHistory(historyProjectId)} onClose={() => setHistoryProjectId(null)} /> : activeHelpTopic ? <HelpPane topic={activeHelpTopic} onClose={() => setActiveHelpTopic(null)} /> : <MobileLayout slicer={slicer} onShowHistory={(projectId) => void showProjectHistory(projectId)} />
       ) : (
       <main
         style={{
@@ -443,6 +490,9 @@ function App() {
             slicer={slicer}
             selectedImageControlId={selectedImageControlId}
             onSelectedImageControlChange={setSelectedImageControlId}
+            activeHelpTopic={activeHelpTopic}
+            onToggleHelp={toggleHelp}
+            onShowHistory={showProjectHistory}
           />
           <BottomControlDeck
             touchPadOnly
@@ -480,9 +530,21 @@ function App() {
             setGridPhaseX={slicer.setGridPhaseX}
             setGridPhaseY={slicer.setGridPhaseY}
             setPaperSize={slicer.setPaperSize}
+            beginHistoryTransaction={slicer.beginHistoryTransaction}
+            endHistoryTransaction={slicer.endHistoryTransaction}
           />
         </div>
 
+        {historyProjectId ? <ProjectHistoryPane projectName={historyProject?.name ?? "Project"} rows={slicer.getProjectHistory(historyProjectId)} onClose={() => setHistoryProjectId(null)} /> : activeHelpTopic ? <HelpPane topic={activeHelpTopic} onClose={() => setActiveHelpTopic(null)} /> : <div
+          style={{
+            minHeight: 0,
+            minWidth: 0,
+            display: "grid",
+            gridTemplateRows: "minmax(0, 1fr) 56px",
+            overflow: "hidden",
+            margin: "8px 8px 0 0",
+          }}
+        >
         <PreviewPanel
           imageUrl={slicer.imageUrl}
           printedWidthIn={slicer.printedWidthIn}
@@ -515,6 +577,19 @@ function App() {
           setGridPhaseY={slicer.setGridPhaseY}
           setPaperSize={slicer.setPaperSize}
         />
+        <div style={{ minWidth: 0, padding: "8px 0px", boxSizing: "border-box" }}>
+          <HistoryBar
+            canUndo={slicer.canUndo}
+            canRedo={slicer.canRedo}
+            canShowHistory={Boolean(slicer.activeLocalProjectId)}
+            undoLabel={slicer.undoLabel}
+            redoLabel={slicer.redoLabel}
+            onUndo={slicer.undo}
+            onRedo={slicer.redo}
+            onShowHistory={() => slicer.activeLocalProjectId && void showProjectHistory(slicer.activeLocalProjectId)}
+          />
+        </div>
+        </div>}
       </main>
       )}
     </div>

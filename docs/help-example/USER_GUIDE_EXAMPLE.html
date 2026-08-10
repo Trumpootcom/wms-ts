@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WMS Tool Suite — User Guide Example</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #2c2619;
+      --muted: #6f6655;
+      --paper: #f4efdf;
+      --panel: #fffaf0;
+      --gold: #b98a27;
+      --gold-dark: #70551f;
+      --line: #c8b991;
+      --code: #e9dfc6;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgb(213 188 123 / 35%), transparent 32rem),
+        var(--paper);
+      color: var(--ink);
+      font: 16px/1.6 Arial, sans-serif;
+    }
+
+    .titlebar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      padding: 14px 24px;
+      border-bottom: 1px solid #755a22;
+      background: linear-gradient(#d9b95d, #b48a2f);
+      box-shadow: 0 2px 8px rgb(47 37 15 / 25%);
+    }
+
+    .titlebar strong {
+      display: block;
+      max-width: 1120px;
+      margin: auto;
+      font-size: 22px;
+      text-shadow: 0 1px rgb(255 255 255 / 45%);
+    }
+
+    .layout {
+      width: min(1180px, 100%);
+      margin: auto;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 28px;
+      padding: 28px 24px 64px;
+    }
+
+    nav {
+      position: sticky;
+      top: 84px;
+      align-self: start;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgb(255 250 240 / 82%);
+      box-shadow: 0 4px 14px rgb(63 48 17 / 10%);
+    }
+
+    nav a {
+      display: block;
+      padding: 7px 9px;
+      border-radius: 6px;
+      color: var(--gold-dark);
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    nav a:hover { background: #ead9aa; }
+
+    main {
+      min-width: 0;
+      padding: 4px 0;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(30px, 5vw, 46px);
+      line-height: 1.1;
+    }
+
+    .lede {
+      margin: 0 0 30px;
+      color: var(--muted);
+      font-size: 18px;
+    }
+
+    section {
+      margin: 0 0 28px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      box-shadow: 0 8px 24px rgb(63 48 17 / 9%);
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      color: var(--gold-dark);
+      font-size: 25px;
+      line-height: 1.25;
+    }
+
+    h3 { margin: 22px 0 8px; }
+
+    img {
+      width: 100%;
+      height: auto;
+      display: block;
+      margin: 18px 0;
+      border: 1px solid #8d8063;
+      border-radius: 9px;
+      box-shadow: 0 8px 20px rgb(40 30 10 / 18%);
+    }
+
+    code, kbd {
+      padding: 2px 6px;
+      border: 1px solid #c7b88d;
+      border-radius: 4px;
+      background: var(--code);
+      color: #3d321d;
+      font: 700 0.9em Consolas, monospace;
+    }
+
+    table {
+      width: 100%;
+      margin: 14px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid #d8ccb0;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--gold-dark);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .callout {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-left: 5px solid var(--gold);
+      border-radius: 0 7px 7px 0;
+      background: #eee2bf;
+    }
+
+    .history-example {
+      overflow-wrap: anywhere;
+      font-weight: 700;
+    }
+
+    @media (max-width: 760px) {
+      .layout { grid-template-columns: 1fr; padding: 18px 12px 42px; }
+      nav { position: static; }
+      nav a { display: inline-block; }
+      section { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="titlebar"><strong>WMS Tool Suite User Guide</strong></header>
+
+  <div class="layout">
+    <nav aria-label="Guide sections">
+      <a href="#overview">Workspace overview</a>
+      <a href="#preview">Preview interactions</a>
+      <a href="#levels">Black and White</a>
+      <a href="#history">Undo and Redo</a>
+    </nav>
+
+    <main>
+      <h1>User Guide Example</h1>
+      <p class="lede">A short example showing the proposed layout, writing style, screenshots, and interaction instructions for the complete guide.</p>
+
+      <section id="overview">
+        <h2>Workspace overview</h2>
+        <p>The workspace is divided into three primary areas:</p>
+        <ol>
+          <li><strong>Projects and settings</strong> appear on the left.</li>
+          <li><strong>The image preview</strong> shows the image, grid, and red PDF page boundaries.</li>
+          <li><strong>The history bar</strong> provides Undo, Redo, and Save controls for the current editing session.</li>
+        </ol>
+        <img src="interface-overview.png" alt="WMS Tool Suite workspace with project controls, image preview, and history bar">
+      </section>
+
+      <section id="preview">
+        <h2>Preview interaction modes</h2>
+        <p>The floating toolbar at the top of the preview selects what mouse gestures control:</p>
+        <ul>
+          <li><strong>IMAGE</strong> — Scroll to zoom the image and drag to pan it.</li>
+          <li><strong>GRID</strong> — Scroll to resize the grid and drag to move it.</li>
+          <li><strong>PAPER</strong> — Scroll to change the printed dimensions.</li>
+        </ul>
+
+        <table>
+          <thead><tr><th>Interaction</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Scroll</kbd></td><td>Zoom the image</td></tr>
+            <tr><td><kbd>Shift</kbd> + <kbd>Scroll</kbd></td><td>Zoom the image faster</td></tr>
+            <tr><td>Click + Drag</td><td>Pan the image</td></tr>
+            <tr><td><kbd>Alt</kbd> + <kbd>Scroll</kbd></td><td>Resize the grid</td></tr>
+            <tr><td><kbd>Alt</kbd> + Click + Drag</td><td>Pan the grid</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout"><strong>Tip:</strong> Select the <strong>?</strong> button in the title bar to open the shortcut reference inside WMS Tool Suite.</div>
+      </section>
+
+      <section id="levels">
+        <h2>Adjusting Black and White levels</h2>
+        <p>The <strong>Black · White</strong> control changes the darkest and brightest points in the image.</p>
+        <ul>
+          <li>Increase <strong>Black</strong> to deepen shadows.</li>
+          <li>Decrease <strong>White</strong> to brighten highlights and reduce the light-tone range.</li>
+          <li>Select the reset arrow to restore both values.</li>
+        </ul>
+        <img src="history-example.png" alt="Black and White controls changed to 16 and 181 with the change recorded in the history bar">
+        <p class="history-example">UNDO: Adjust Image — Black · White from (0.00, 255) to (16.0, 181)</p>
+      </section>
+
+      <section id="history">
+        <h2>Undo, Redo, and Save</h2>
+        <p>The history bar applies only to the current project and browser session.</p>
+        <table>
+          <thead><tr><th>Control</th><th>Action</th></tr></thead>
+          <tbody>
+            <tr><td>Left arrow or <kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo the most recent edit.</td></tr>
+            <tr><td>Right arrow, <kbd>Ctrl</kbd>+<kbd>Y</kbd>, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo the next edit.</td></tr>
+            <tr><td>Save icon</td><td>Save the project, establish a new baseline, and clear Undo and Redo.</td></tr>
+          </tbody>
+        </table>
+        <div class="callout"><strong>Project boundaries:</strong> Creating, opening, importing, deleting, or switching projects is never recorded as an undoable action.</div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
