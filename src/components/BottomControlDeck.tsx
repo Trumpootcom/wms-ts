@@ -77,6 +77,8 @@ type BottomControlDeckProps = {
   setGridMode: (value: GridMode) => void;
   setGridColor: (value: GridColor) => void;
   setGridSizeIn: (value: GridSize) => void;
+  setGridColumns: (value: number) => void;
+  setGridRows: (value: number) => void;
   setGridRotation: (value: number) => void;
   setGridPerspectiveAngle: (value: number) => void;
   setGridLineThickness: (value: number) => void;
@@ -195,6 +197,8 @@ export default function BottomControlDeck({
   setGridMode,
   setGridColor,
   setGridSizeIn,
+  setGridColumns,
+  setGridRows,
   setGridRotation,
   setGridPerspectiveAngle,
   setGridLineThickness,
@@ -341,8 +345,9 @@ export default function BottomControlDeck({
       setGridPerspectiveAngle(isoInternalAngleFromDisplay(next.x));
       return;
     }
-    if (activeControlId === "grid-scale" && next.x !== undefined) {
-      setGridSizeIn(printedWidthIn / next.x);
+    if (activeControlId === "grid-scale") {
+      if (next.x !== undefined) setGridColumns(next.x);
+      if (next.y !== undefined) setGridRows(next.y);
       return;
     }
     if (activeControlId === "page-size") {
@@ -469,7 +474,10 @@ export default function BottomControlDeck({
       return;
     }
     const gridScalarResets: Record<string, () => void> = {
-      "grid-scale": () => setGridSizeIn(1),
+      "grid-scale": () => {
+        setGridColumns(DEFAULT_WIDTH_IN);
+        setGridRows(DEFAULT_HEIGHT_IN);
+      },
       "grid-zoom": () => setGridSizeIn(1),
       "grid-rotation": () => setGridRotation(0),
       "grid-iso": () => setGridPerspectiveAngle(0),

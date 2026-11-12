@@ -146,9 +146,7 @@ export default function GridControls({
           min: gridCountXAxis.min,
           max: gridCountXAxis.max,
           step: gridCountXAxis.step,
-          onChange: (value) => slicer.setGridSizeIn(
-            slicer.printedWidthIn / value,
-          ),
+          onChange: slicer.setGridColumns,
         }}
         second={{
           kind: "numeric",
@@ -158,9 +156,7 @@ export default function GridControls({
           min: gridCountYAxis.min,
           max: gridCountYAxis.max,
           step: gridCountYAxis.step,
-          onChange: (value) => slicer.setGridSizeIn(
-            slicer.printedHeightIn / value,
-          ),
+          onChange: slicer.setGridRows,
         }}
       />}
       {isoAngleAxis && <SingleValueControlRow

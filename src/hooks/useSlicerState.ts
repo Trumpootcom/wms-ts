@@ -23,6 +23,19 @@ import {
   type LocalProjectSummary,
 } from "../slicer/projectStore.ts";
 import { createProjectThumbnail } from "../slicer/projectThumbnail.ts";
+import {
+  connectGoogleDrive,
+  createDriveFolder,
+  disconnectGoogleDrive,
+  downloadDriveProject,
+  ensureDriveRoot,
+  isGoogleDriveConfigured,
+  listDriveFolder,
+  renameDriveEntry,
+  saveDriveProject,
+  trashDriveEntry,
+  type DriveProjectEntry,
+} from "../slicer/googleDriveProjectStore.ts";
 import { prepareMobileImage } from "../slicer/mobileImageImport.ts";
 import {
   DEFAULT_HEIGHT_IN,
@@ -329,16 +342,97 @@ export function useSlicerState() {
   const [sliceSize, setSliceSize] = useState<SliceSize>("8x10.5");
   const [sliceOrientation, setSliceOrientation] =
     useState<SliceOrientation>("portrait");
-  const [gridSizeIn, setGridSizeIn] = useState<GridSize>(1);
+  const [gridSizeIn, setGridSizeInState] = useState<GridSize>(1);
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportMessage, setExportMessage] = useState<string>("");
   const [localProjects, setLocalProjects] = useState<LocalProjectSummary[]>([]);
   const [activeLocalProjectId, setActiveLocalProjectId] = useState<string | null>(null);
   const [projectName, setProjectName] = useState<string>("WMS Saved Map");
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveLoading, setDriveLoading] = useState(false);
+  const [driveRootId, setDriveRootId] = useState<string | null>(null);
+  const [driveCurrentFolderId, setDriveCurrentFolderId] = useState<string | null>(null);
+  const [driveBreadcrumbs, setDriveBreadcrumbs] = useState<Array<{ id: string; name: string }>>([]);
+  const [driveEntries, setDriveEntries] = useState<DriveProjectEntry[]>([]);
+  const [activeDriveProjectId, setActiveDriveProjectId] = useState<string | null>(null);
+  const [activeDriveProjectUuid, setActiveDriveProjectUuid] = useState<string | null>(null);
 
   async function refreshLocalProjects() {
     setLocalProjects(await listLocalProjects());
+  }
+
+  async function refreshDriveFolder(folderId = driveCurrentFolderId) {
+    if (!folderId) return;
+    setDriveLoading(true);
+    try {
+      setDriveEntries(await listDriveFolder(folderId));
+    } finally {
+      setDriveLoading(false);
+    }
+  }
+
+  async function handleConnectGoogleDrive() {
+    setDriveLoading(true);
+    setExportMessage("Connecting Google Drive...");
+    try {
+      await connectGoogleDrive();
+      const root = await ensureDriveRoot();
+      setDriveConnected(true);
+      setDriveRootId(root.id);
+      setDriveCurrentFolderId(root.id);
+      setDriveBreadcrumbs([{ id: root.id, name: root.name }]);
+      setDriveEntries(await listDriveFolder(root.id));
+      setExportMessage("Google Drive connected.");
+    } catch (error) {
+      console.error(error);
+      setExportMessage(error instanceof Error ? error.message : "Google Drive connection failed.");
+    } finally {
+      setDriveLoading(false);
+    }
+  }
+
+  function handleDisconnectGoogleDrive() {
+    disconnectGoogleDrive();
+    setDriveConnected(false);
+    setDriveRootId(null);
+    setDriveCurrentFolderId(null);
+    setDriveBreadcrumbs([]);
+    setDriveEntries([]);
+    setActiveDriveProjectId(null);
+    setActiveDriveProjectUuid(null);
+    setExportMessage("Google Drive disconnected.");
+  }
+
+  async function handleOpenDriveFolder(entry: DriveProjectEntry) {
+    if (entry.kind !== "folder") return;
+    setDriveCurrentFolderId(entry.id);
+    setDriveBreadcrumbs((items) => [...items, { id: entry.id, name: entry.name }]);
+    await refreshDriveFolder(entry.id);
+  }
+
+  async function handleDriveBreadcrumb(index: number) {
+    const crumb = driveBreadcrumbs[index];
+    if (!crumb) return;
+    setDriveCurrentFolderId(crumb.id);
+    setDriveBreadcrumbs((items) => items.slice(0, index + 1));
+    await refreshDriveFolder(crumb.id);
+  }
+
+  async function handleCreateDriveFolder(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed || !driveCurrentFolderId) return;
+    setDriveLoading(true);
+    try {
+      await createDriveFolder(driveCurrentFolderId, trimmed);
+      await refreshDriveFolder(driveCurrentFolderId);
+      setExportMessage(`Folder “${trimmed}” created.`);
+    } catch (error) {
+      console.error(error);
+      setExportMessage(error instanceof Error ? error.message : "Could not create Drive folder.");
+    } finally {
+      setDriveLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -416,7 +510,7 @@ export function useSlicerState() {
   const applyingHistoryRef = useRef(false);
   const lastObservedRef = useRef<{ key: string; snapshot: HistorySnapshot } | null>(null);
   const [historyRevision, setHistoryRevision] = useState(0);
-  const activeHistoryKey = activeLocalProjectId ?? "__unassigned_project__";
+  const activeHistoryKey = activeDriveProjectId ?? activeLocalProjectId ?? "__unassigned_project__";
 
   function snapshotsMatch(a: HistorySnapshot, b: HistorySnapshot) {
     return JSON.stringify(a) === JSON.stringify(b);
@@ -481,7 +575,7 @@ export function useSlicerState() {
     setGridPerspectiveAngle(snapshot.gridPerspectiveAngle);
     setGridRotation(snapshot.gridRotation);
     setGridColor(snapshot.gridColor);
-    setGridSizeIn(snapshot.gridSizeIn);
+    setGridSizeInState(snapshot.gridSizeIn);
     setGridPhaseX(snapshot.gridPhaseX);
     setGridPhaseY(snapshot.gridPhaseY);
     setGridLineThickness(snapshot.gridLineThickness);
@@ -634,6 +728,8 @@ export function useSlicerState() {
     if (!file) return;
 
     cancelPendingHistoryCommit();
+    setActiveDriveProjectId(null);
+    setActiveDriveProjectUuid(null);
     projectTransitionRef.current = true;
     try {
       const prepared = await prepareMobileImage(file);
@@ -660,7 +756,7 @@ export function useSlicerState() {
       setGridRotation(0);
       setGridPerspectiveAngle(0);
       setGridColor("black");
-      setGridSizeIn(1);
+      setGridSizeInState(1);
       setGridPhaseX(0);
       setGridPhaseY(0);
       setGridLineThickness(1);
@@ -711,23 +807,37 @@ export function useSlicerState() {
         settings: newSettings,
         steps: newHistory,
       });
-      const thumbnailBlob = await createProjectThumbnail(
-        prepared.blob,
-        DEFAULT_IMAGE_ADJUSTMENTS,
-        "0",
-      );
-      const saved = await saveLocalProject(
-        projectBlob,
-        nextProjectName,
-        null,
-        thumbnailBlob,
-      );
-      historiesRef.current.set(saved.id, newHistory);
-      lastObservedRef.current = { key: saved.id, snapshot: newSnapshot };
-      setActiveLocalProjectId(saved.id);
+      if (driveConnected && driveCurrentFolderId) {
+        const saved = await saveDriveProject({
+          blob: projectBlob,
+          name: nextProjectName,
+          parentId: driveCurrentFolderId,
+        });
+        historiesRef.current.set(saved.id, newHistory);
+        lastObservedRef.current = { key: saved.id, snapshot: newSnapshot };
+        setActiveDriveProjectId(saved.id);
+        setActiveDriveProjectUuid(saved.projectId ?? null);
+        setActiveLocalProjectId(null);
+        await refreshDriveFolder(driveCurrentFolderId);
+      } else {
+        const thumbnailBlob = await createProjectThumbnail(
+          prepared.blob,
+          DEFAULT_IMAGE_ADJUSTMENTS,
+          "0",
+        );
+        const saved = await saveLocalProject(
+          projectBlob,
+          nextProjectName,
+          null,
+          thumbnailBlob,
+        );
+        historiesRef.current.set(saved.id, newHistory);
+        lastObservedRef.current = { key: saved.id, snapshot: newSnapshot };
+        setActiveLocalProjectId(saved.id);
+        await refreshLocalProjects();
+      }
       setHistoryRevision((revision) => revision + 1);
       projectTransitionRef.current = false;
-      await refreshLocalProjects();
       setExportMessage(
         prepared.rotated
           ? "New project created; landscape image rotated to portrait."
@@ -885,6 +995,7 @@ export function useSlicerState() {
     try {
       await exportSlicedPdf({
         imageUrl,
+        projectName,
         printedWidthIn,
         printedHeightIn,
         sliceSize,
@@ -987,7 +1098,7 @@ export function useSlicerState() {
   }
 
   async function handleSaveProject() {
-    setExportMessage("Saving project locally...");
+    setExportMessage(driveConnected ? "Saving project to Google Drive..." : "Saving project locally...");
     try {
       const previousHistoryKey = activeHistoryKey;
       cancelPendingHistoryCommit();
@@ -1003,42 +1114,87 @@ export function useSlicerState() {
         current: historySnapshot,
       };
       const projectBlob = await buildCurrentProjectBlob(projectName, savedHistory);
-      const thumbnailBlob = imageBlob
-        ? await createProjectThumbnail(imageBlob, imageAdjustments, imageRotation)
-        : undefined;
-      const saved = await saveLocalProject(
-        projectBlob,
-        projectName,
-        activeLocalProjectId,
-        thumbnailBlob,
-      );
-      setActiveLocalProjectId(saved.id);
-      historiesRef.current.set(saved.id, savedHistory);
-      lastObservedRef.current = { key: saved.id, snapshot: historySnapshot };
       setHistoryRevision((revision) => revision + 1);
-      await refreshLocalProjects();
-      setExportMessage("Project saved locally.");
+      if (driveConnected && driveCurrentFolderId) {
+        const driveProject = await saveDriveProject({
+          blob: projectBlob,
+          name: projectName,
+          parentId: driveCurrentFolderId,
+          existingFileId: activeDriveProjectId,
+          projectId: activeDriveProjectUuid ?? undefined,
+        });
+        setActiveDriveProjectId(driveProject.id);
+        setActiveDriveProjectUuid(driveProject.projectId ?? null);
+        setActiveLocalProjectId(null);
+        historiesRef.current.set(driveProject.id, savedHistory);
+        lastObservedRef.current = { key: driveProject.id, snapshot: historySnapshot };
+        await refreshDriveFolder(driveCurrentFolderId);
+        setExportMessage("Project saved to Google Drive.");
+      } else {
+        const thumbnailBlob = imageBlob
+          ? await createProjectThumbnail(imageBlob, imageAdjustments, imageRotation)
+          : undefined;
+        const saved = await saveLocalProject(
+          projectBlob,
+          projectName,
+          activeLocalProjectId,
+          thumbnailBlob,
+        );
+        setActiveLocalProjectId(saved.id);
+        historiesRef.current.set(saved.id, savedHistory);
+        lastObservedRef.current = { key: saved.id, snapshot: historySnapshot };
+        await refreshLocalProjects();
+        setActiveDriveProjectId(null);
+        setActiveDriveProjectUuid(null);
+        setExportMessage("Project saved locally.");
+      }
     } catch (error) {
       console.error(error);
-      setExportMessage(error instanceof Error ? error.message : "Local save failed.");
+      setExportMessage(error instanceof Error ? error.message : "Project save failed.");
     }
   }
 
-  async function applyOpenedProject(blob: Blob, localId?: string, localName?: string) {
+  async function applyOpenedProject(
+    blob: Blob,
+    storageId?: string,
+    storageName?: string,
+    source: "local" | "drive" = "local",
+  ) {
       const project = await openProjectFile(blob);
       const savedSnapshot = snapshotFromSavedSettings(project.settings);
       const restoredHistory = restoreProjectHistory(project.steps, savedSnapshot);
-      if (localId && !historiesRef.current.has(localId)) {
-        historiesRef.current.set(localId, restoredHistory);
+      if (storageId && !historiesRef.current.has(storageId)) {
+        historiesRef.current.set(storageId, restoredHistory);
       }
-      const settings = localId
-        ? historiesRef.current.get(localId)?.current ?? restoredHistory.current
+      const settings = storageId
+        ? historiesRef.current.get(storageId)?.current ?? restoredHistory.current
         : restoredHistory.current;
       await loadSavedImage(project.imageBlob, project.imageFileName);
-      setProjectName(localName ?? project.projectName);
-      setActiveLocalProjectId(localId ?? null);
+      setProjectName(storageName ?? project.projectName);
+      setActiveLocalProjectId(source === "local" ? storageId ?? null : null);
+      setActiveDriveProjectId(source === "drive" ? storageId ?? null : null);
+      if (source !== "drive") setActiveDriveProjectUuid(null);
       applyHistorySnapshot(settings);
       return project;
+  }
+
+  function setGridColumns(columns: number) {
+    setPrintedWidthIn(clamp(columns * gridSizeIn, MIN_SIZE_IN, MAX_SIZE_IN));
+  }
+
+  function setGridRows(rows: number) {
+    setPrintedHeightIn(clamp(rows * gridSizeIn, MIN_SIZE_IN, MAX_SIZE_IN));
+  }
+
+  function setGridSizeIn(nextSizeRaw: GridSize) {
+    const columns = printedWidthIn / gridSizeIn;
+    const rows = printedHeightIn / gridSizeIn;
+    const minimumSize = Math.max(0.5, MIN_SIZE_IN / columns, MIN_SIZE_IN / rows);
+    const maximumSize = Math.min(1.5, MAX_SIZE_IN / columns, MAX_SIZE_IN / rows);
+    const nextSize = clamp(nextSizeRaw, minimumSize, maximumSize) as GridSize;
+    setGridSizeInState(nextSize);
+    setPrintedWidthIn(columns * nextSize);
+    setPrintedHeightIn(rows * nextSize);
   }
 
   async function handleOpenProject(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1057,22 +1213,38 @@ export function useSlicerState() {
         normalizeImageAdjustments(opened.settings.imageAdjustments),
         opened.settings.imageRotation ?? "0",
       );
-      const imported = await saveLocalProject(
-        file,
-        file.name.replace(/\.wmsts$/i, ""),
-        null,
-        thumbnailBlob,
-      );
+      const importedName = file.name.replace(/\.wmsts$/i, "");
       const importedSnapshot = snapshotFromSavedSettings(opened.settings);
       const importedHistory = restoreProjectHistory(opened.steps, importedSnapshot);
-      historiesRef.current.set(imported.id, importedHistory);
-      lastObservedRef.current = { key: imported.id, snapshot: importedHistory.current };
-      setActiveLocalProjectId(imported.id);
-      setProjectName(imported.name);
+      if (driveConnected && driveCurrentFolderId) {
+        const imported = await saveDriveProject({
+          blob: file,
+          name: importedName,
+          parentId: driveCurrentFolderId,
+        });
+        historiesRef.current.set(imported.id, importedHistory);
+        lastObservedRef.current = { key: imported.id, snapshot: importedHistory.current };
+        setActiveDriveProjectId(imported.id);
+        setActiveDriveProjectUuid(imported.projectId ?? null);
+        setActiveLocalProjectId(null);
+        setProjectName(imported.name);
+        await refreshDriveFolder(driveCurrentFolderId);
+      } else {
+        const imported = await saveLocalProject(
+          file,
+          importedName,
+          null,
+          thumbnailBlob,
+        );
+        historiesRef.current.set(imported.id, importedHistory);
+        lastObservedRef.current = { key: imported.id, snapshot: importedHistory.current };
+        setActiveLocalProjectId(imported.id);
+        setProjectName(imported.name);
+        await refreshLocalProjects();
+      }
       projectTransitionRef.current = false;
       setHistoryRevision((revision) => revision + 1);
-      await refreshLocalProjects();
-      setExportMessage("Project imported and added to Recent Projects.");
+      setExportMessage(driveConnected ? "Project imported to Google Drive." : "Project imported and added to Recent Projects.");
     } catch (error) {
       projectTransitionRef.current = false;
       console.error(error);
@@ -1095,6 +1267,43 @@ export function useSlicerState() {
       console.error(error);
       setExportMessage("Local project open failed.");
     }
+  }
+
+  async function handleOpenDriveProject(entry: DriveProjectEntry) {
+    if (entry.kind !== "project") return;
+    setExportMessage("Opening Google Drive project...");
+    setDriveLoading(true);
+    cancelPendingHistoryCommit();
+    projectTransitionRef.current = true;
+    try {
+      const blob = await downloadDriveProject(entry.id);
+      await applyOpenedProject(blob, entry.id, entry.name, "drive");
+      setActiveDriveProjectUuid(entry.projectId ?? null);
+      projectTransitionRef.current = false;
+      setExportMessage("Google Drive project opened.");
+    } catch (error) {
+      projectTransitionRef.current = false;
+      console.error(error);
+      setExportMessage(error instanceof Error ? error.message : "Drive project open failed.");
+    } finally {
+      setDriveLoading(false);
+    }
+  }
+
+  async function handleRenameDriveEntry(entry: DriveProjectEntry, name: string) {
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    await renameDriveEntry(entry.id, trimmedName, entry.kind);
+    if (entry.id === activeDriveProjectId) setProjectName(trimmedName);
+    await refreshDriveFolder();
+  }
+
+  async function handleDeleteDriveEntry(entry: DriveProjectEntry) {
+    await trashDriveEntry(entry.id);
+    historiesRef.current.delete(entry.id);
+    if (entry.id === activeDriveProjectId) setActiveDriveProjectId(null);
+    if (entry.id === activeDriveProjectId) setActiveDriveProjectUuid(null);
+    await refreshDriveFolder();
   }
 
   async function handleRenameLocalProject(id: string, name: string) {
@@ -1276,6 +1485,14 @@ export function useSlicerState() {
     projectName,
     localProjects,
     activeLocalProjectId,
+    googleDriveConfigured: isGoogleDriveConfigured(),
+    driveConnected,
+    driveLoading,
+    driveRootId,
+    driveCurrentFolderId,
+    driveBreadcrumbs,
+    driveEntries,
+    activeDriveProjectId,
 
     imageAdjustments,
     imageRotation,
@@ -1296,6 +1513,8 @@ export function useSlicerState() {
     setGridRotation,
     setGridColor,
     setGridSizeIn,
+    setGridColumns,
+    setGridRows,
     setGridPhaseX,
     setGridPhaseY,
     setGridLineThickness,
@@ -1315,6 +1534,15 @@ export function useSlicerState() {
     handleRenameLocalProject,
     handleDeleteLocalProject,
     handleExportLocalProject,
+    handleConnectGoogleDrive,
+    handleDisconnectGoogleDrive,
+    handleOpenDriveFolder,
+    handleDriveBreadcrumb,
+    handleCreateDriveFolder,
+    handleOpenDriveProject,
+    handleRenameDriveEntry,
+    handleDeleteDriveEntry,
+    refreshDriveFolder,
     updateWidth,
     updateHeight,
     setPaperSize,

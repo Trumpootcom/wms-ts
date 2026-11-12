@@ -23,6 +23,9 @@ import {
   pointsToPixels,
 } from "../utils/units.ts";
 
+const PDF_JPEG_QUALITY = 0.84;
+const COVER_MAX_DIMENSION_PX = 1800;
+
 export async function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -46,6 +49,7 @@ export function getPageMargins(sliceSize: SliceSize): {
 
 type ExportPdfArgs = {
   imageUrl: string;
+  projectName?: string;
   printedWidthIn: number;
   printedHeightIn: number;
   sliceSize: SliceSize;
@@ -67,6 +71,19 @@ type ExportPdfArgs = {
   exportDpi: number;
   onProgress?: (message: string) => void;
 };
+
+function sanitizePdfFileName(value: string): string {
+  const safe = value
+    .trim()
+    .replace(/\.pdf$/i, "")
+    .split("")
+    .map((character) => character.charCodeAt(0) < 32 ? "-" : character)
+    .join("")
+    .replace(/[<>:"/\\|?*]/g, "-")
+    .replace(/[. ]+$/g, "");
+
+  return safe || "wms-map";
+}
 
 type PdfLineSegment = {
   x1: number;
@@ -218,8 +235,46 @@ function drawGridPrimitivesOnTileCanvas(
   ctx.restore();
 }
 
+function drawSliceBoundariesOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  sliceEstimate: SliceEstimate,
+  dpi: number,
+) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(239, 68, 68, 0.95)";
+  ctx.lineWidth = Math.max(2, pointsToPixels(1, dpi));
+  ctx.lineJoin = "miter";
+
+  for (const tile of sliceEstimate.tiles) {
+    ctx.strokeRect(
+      tile.xIn * dpi,
+      tile.yIn * dpi,
+      tile.widthIn * dpi,
+      tile.heightIn * dpi,
+    );
+  }
+
+  ctx.restore();
+}
+
+function rotateCanvasToPortrait(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  if (canvas.height >= canvas.width) return canvas;
+
+  const rotatedCanvas = document.createElement("canvas");
+  rotatedCanvas.width = canvas.height;
+  rotatedCanvas.height = canvas.width;
+  const ctx = rotatedCanvas.getContext("2d");
+  if (!ctx) throw new Error("Could not create rotated cover canvas.");
+
+  ctx.translate(rotatedCanvas.width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(canvas, 0, 0);
+  return rotatedCanvas;
+}
+
 export async function exportSlicedPdf({
   imageUrl,
+  projectName,
   printedWidthIn,
   printedHeightIn,
   sliceSize,
@@ -316,6 +371,65 @@ export async function exportSlicedPdf({
   });
   const printableBox = getSliceContentBox(sliceSize, sliceOrientation);
 
+  onProgress?.("Rendering map overview...");
+  const coverDpi = Math.min(
+    exportDpi,
+    COVER_MAX_DIMENSION_PX / Math.max(printedWidthIn, printedHeightIn),
+  );
+  const coverCanvas = document.createElement("canvas");
+  coverCanvas.width = Math.max(1, Math.round(printedWidthIn * coverDpi));
+  coverCanvas.height = Math.max(1, Math.round(printedHeightIn * coverDpi));
+  const coverCtx = coverCanvas.getContext("2d");
+  if (!coverCtx) throw new Error("Could not create map overview canvas.");
+
+  coverCtx.fillStyle = "white";
+  coverCtx.fillRect(0, 0, coverCanvas.width, coverCanvas.height);
+  coverCtx.drawImage(
+    adjustedSourceCanvas,
+    imageViewRect.sourceX,
+    imageViewRect.sourceY,
+    imageViewRect.sourceWidth,
+    imageViewRect.sourceHeight,
+    0,
+    0,
+    coverCanvas.width,
+    coverCanvas.height,
+  );
+  drawGridPrimitivesOnTileCanvas(
+    coverCtx,
+    lineSegments,
+    circles,
+    0,
+    0,
+    coverCanvas.width,
+    coverCanvas.height,
+    coverDpi,
+    exportGridLineColor,
+    gridLineThickness,
+    differenceGridBlend,
+  );
+  drawSliceBoundariesOnCanvas(coverCtx, sliceEstimate, coverDpi);
+
+  const portraitCoverCanvas = rotateCanvasToPortrait(coverCanvas);
+  const coverScale = Math.min(
+    slicePreset.contentBox.widthIn / portraitCoverCanvas.width,
+    slicePreset.contentBox.heightIn / portraitCoverCanvas.height,
+  );
+  const coverWidthIn = portraitCoverCanvas.width * coverScale;
+  const coverHeightIn = portraitCoverCanvas.height * coverScale;
+  const coverXIn = (slicePreset.paper.widthIn - coverWidthIn) / 2;
+  const coverYIn = (slicePreset.paper.heightIn - coverHeightIn) / 2;
+  pdf.addImage(
+    portraitCoverCanvas.toDataURL("image/jpeg", PDF_JPEG_QUALITY),
+    "JPEG",
+    coverXIn,
+    coverYIn,
+    coverWidthIn,
+    coverHeightIn,
+    undefined,
+    "FAST",
+  );
+
   for (let i = 0; i < sliceEstimate.tiles.length; i++) {
     const tile = sliceEstimate.tiles[i];
 
@@ -323,9 +437,7 @@ export async function exportSlicedPdf({
       `Rendering page ${i + 1} of ${sliceEstimate.tiles.length} (${tile.label})...`,
     );
 
-    if (i > 0) {
-      pdf.addPage(pdfPageFormat, "portrait");
-    }
+    pdf.addPage(pdfPageFormat, "portrait");
 
     const overlapLeft = tile.col > 0 ? PAGE_OVERLAP_IN : 0;
     const overlapTop = tile.row > 0 ? PAGE_OVERLAP_IN : 0;
@@ -423,7 +535,7 @@ export async function exportSlicedPdf({
       pageImageHeightIn = printableBox.widthIn;
     }
 
-    const imageDataUrl = pageCanvas.toDataURL("image/jpeg", 0.92);
+    const imageDataUrl = pageCanvas.toDataURL("image/jpeg", PDF_JPEG_QUALITY);
 
     pdf.addImage(
       imageDataUrl,
@@ -449,5 +561,8 @@ export async function exportSlicedPdf({
 
   const safeWidth = String(printedWidthIn).replace(".", "_");
   const safeHeight = String(printedHeightIn).replace(".", "_");
-  pdf.save(`wms_slices_${safeWidth}x${safeHeight}.pdf`);
+  const pdfFileName = projectName?.trim()
+    ? `${sanitizePdfFileName(projectName)}.pdf`
+    : `wms_slices_${safeWidth}x${safeHeight}.pdf`;
+  pdf.save(pdfFileName);
 }

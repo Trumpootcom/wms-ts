@@ -1,42 +1,21 @@
-# Always run from this script's folder
-cd "$PSScriptRoot"
+$npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
+if (-not $npm) {
+    throw 'npm.cmd was not found. Install Node.js and reopen PowerShell so npm is on PATH.'
+}
 
-Write-Host "Starting WMS Tool Suite..." -ForegroundColor Cyan
-
-# Install dependencies (safe to run every time)
-Write-Host "Running npm install..."
-npm install
-
-# Start dev server in background
-Write-Host "Launching dev server..."
-$process = Start-Process -NoNewWindow -PassThru -FilePath "npm.cmd" -ArgumentList "run", "dev"
-
-# Wait for server to be available
-$maxAttempts = 20
-$attempt = 0
-$ready = $false
-
-Write-Host "Waiting for server on http://localhost:5173 ..."
-
-while (-not $ready -and $attempt -lt $maxAttempts) {
-    try {
-        $response = Invoke-WebRequest -Uri "http://localhost:5173" -UseBasicParsing -TimeoutSec 1
-        if ($response.StatusCode -eq 200) {
-            $ready = $true
-        }
-    } catch {
-        Start-Sleep -Seconds 1
-        $attempt++
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    Write-Host 'Installing WMS Tool Suite dependencies...'
+    & $npm.Source install
+    if ($LASTEXITCODE -ne 0) {
+        throw "npm install failed with exit code $LASTEXITCODE. See the npm output above."
     }
-}
 
-if ($ready) {
-    Write-Host "Opening browser..." -ForegroundColor Green
-    Start-Process "http://localhost:5173"
-} else {
-    Write-Host "Server not confirmed yet, opening browser anyway..." -ForegroundColor Yellow
-    Start-Process "http://localhost:5173"
+    Write-Host 'Starting WMS Tool Suite...' -ForegroundColor Cyan
+    & $npm.Source run dev -- --open
+    if ($LASTEXITCODE -ne 0) {
+        throw "The Vite dev server exited with code $LASTEXITCODE. See the output above."
+    }
+} finally {
+    Pop-Location
 }
-
-# Keep script attached to npm output
-Wait-Process $process.Id

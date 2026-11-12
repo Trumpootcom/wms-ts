@@ -524,6 +524,8 @@ function App() {
             setGridMode={slicer.setGridMode}
             setGridColor={slicer.setGridColor}
             setGridSizeIn={slicer.setGridSizeIn}
+            setGridColumns={slicer.setGridColumns}
+            setGridRows={slicer.setGridRows}
             setGridRotation={slicer.setGridRotation}
             setGridPerspectiveAngle={slicer.setGridPerspectiveAngle}
             setGridLineThickness={slicer.setGridLineThickness}

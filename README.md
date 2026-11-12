@@ -4,19 +4,51 @@ WMS Tool Suite is a browser app for preparing tabletop maps for print. Upload an
 
 ## Run Locally
 
-Install dependencies:
+From the project root in PowerShell, run the launcher to install dependencies, start Vite, and open the app in your browser.
 
 ```powershell
-npm install
+.\RUN_ME.ps1
 ```
 
-Start the web app:
+If PowerShell blocks the script, run the npm commands directly.
 
 ```powershell
-npm run dev
+npm.cmd install
+npm.cmd run dev -- --open
 ```
 
-Vite will print a local address such as `http://localhost:5173/`. Open that address in a browser.
+Press `Ctrl+C` to stop the dev server.
+
+## Google Drive Project Storage
+
+VTT Slicer can store `.wmsts` projects in an app-created `VTT Slicer Projects`
+folder in the user's Google Drive. The app can create nested folders below that
+home folder and never exposes navigation above it.
+
+To enable Drive storage:
+
+1. Create or select a project in Google Cloud Console.
+2. Enable the **Google Drive API**.
+3. Configure the OAuth consent screen.
+4. Create an OAuth 2.0 Client ID with application type **Web application**.
+5. Add the development and deployed sites to **Authorized JavaScript origins**,
+   for example `http://localhost:5173` and the production Cloudflare URL.
+6. Copy `.env.example` to `.env.local` and set the client ID:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+```text
+VITE_GOOGLE_DRIVE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+```
+
+The client ID is public application configuration, not a client secret. Never
+put a Google OAuth client secret in this browser application.
+
+For Cloudflare, define `VITE_GOOGLE_DRIVE_CLIENT_ID` as a build environment
+variable. The app requests the narrow `drive.file` scope and works only with
+folders and project files it creates or that the user explicitly grants to it.
 
 ## Build For The Web
 

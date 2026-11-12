@@ -164,8 +164,9 @@ type ProjectsPaneProps = SlicerControlsProps & {
 };
 
 export default function ProjectsPane({ slicer, showActions = true, onHelp, helpActive = false, onShowHistory }: ProjectsPaneProps) {
-  const paneHeightPx = PROJECT_LIST_HEIGHT_PX + (showActions ? 36 : 0);
-  const rows = [showActions ? "auto" : null, "minmax(0, 1fr)"]
+  const [storageView, setStorageView] = useState<"local" | "drive">("local");
+  const paneHeightPx = PROJECT_LIST_HEIGHT_PX + (showActions ? 36 : 0) + 32;
+  const rows = [showActions ? "auto" : null, "auto", "minmax(0, 1fr)"]
     .filter(Boolean)
     .join(" ");
 
@@ -175,8 +176,70 @@ export default function ProjectsPane({ slicer, showActions = true, onHelp, helpA
       <div style={{ height: "100%", minHeight: 0, display: "grid", gridTemplateRows: rows, gap: showActions ? "4px" : 0, overflow: "hidden" }}>
       {showActions ? <ProjectActions slicer={slicer} /> : null}
 
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px" }}>
+        <button type="button" aria-pressed={storageView === "local"} onClick={() => setStorageView("local")} style={{ ...buttonStyle, padding: "4px", background: storageView === "local" ? theme.control.selectedBackground : theme.control.background, cursor: "pointer" }}>Local</button>
+        <button type="button" aria-pressed={storageView === "drive"} onClick={() => setStorageView("drive")} style={{ ...buttonStyle, padding: "4px", background: storageView === "drive" ? theme.control.selectedBackground : theme.control.background, cursor: "pointer" }}>Google Drive</button>
+      </div>
+
       <div className="hidden-scrollbar" style={{ height: `${PROJECT_LIST_HEIGHT_PX}px`, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridAutoRows: `${PROJECT_ROW_HEIGHT_PX}px`, alignContent: "start", gap: 0, paddingRight: 0, overscrollBehavior: "contain" }}>
-        {slicer.localProjects.length === 0 ? (
+        {storageView === "drive" ? (
+          !slicer.googleDriveConfigured ? (
+            <div style={{ gridRow: "span 3", padding: "16px 8px", textAlign: "center", color: theme.panel.mutedText, fontSize: "12px" }}>
+              Set <code>VITE_GOOGLE_DRIVE_CLIENT_ID</code> to enable Google Drive.
+            </div>
+          ) : !slicer.driveConnected ? (
+            <div style={{ gridRow: "span 3", display: "grid", placeItems: "center", alignContent: "center", gap: "8px", padding: "12px" }}>
+              <button type="button" disabled={slicer.driveLoading} onClick={() => void slicer.handleConnectGoogleDrive()} style={{ ...buttonStyle, padding: "8px 12px", background: `linear-gradient(to bottom, ${theme.control.buttonPrimaryTop}, ${theme.control.buttonPrimaryBottom})`, cursor: slicer.driveLoading ? "wait" : "pointer" }}>
+                {slicer.driveLoading ? "Connecting…" : "Connect Google Drive"}
+              </button>
+              {slicer.exportMessage ? (
+                <div role="status" style={{ maxWidth: "100%", color: theme.panel.mutedText, fontSize: "11px", lineHeight: 1.3, textAlign: "center", overflowWrap: "anywhere" }}>
+                  {slicer.exportMessage}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div style={{ height: `${PROJECT_ROW_HEIGHT_PX}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", alignItems: "center", gap: "4px", padding: "4px 6px", border: `1px solid ${theme.control.border}`, background: theme.control.background, boxSizing: "border-box" }}>
+                <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "11px" }}>
+                  {slicer.driveBreadcrumbs.map((crumb, index) => (
+                    <span key={crumb.id}>
+                      {index > 0 ? " / " : ""}
+                      <button type="button" onClick={() => void slicer.handleDriveBreadcrumb(index)} style={{ padding: 0, border: 0, background: "transparent", color: "inherit", fontWeight: index === slicer.driveBreadcrumbs.length - 1 ? 800 : 500, cursor: "pointer" }}>{crumb.name}</button>
+                    </span>
+                  ))}
+                </div>
+                <button type="button" title="Create folder" onClick={() => { const name = window.prompt("Folder name"); if (name) void slicer.handleCreateDriveFolder(name); }} style={{ ...buttonStyle, padding: "4px 7px", background: theme.control.lightBackground, cursor: "pointer" }}>+ Folder</button>
+                <button type="button" title="Disconnect Google Drive" onClick={slicer.handleDisconnectGoogleDrive} style={{ ...buttonStyle, padding: "4px 7px", background: theme.control.lightBackground, cursor: "pointer" }}>×</button>
+              </div>
+              {slicer.driveLoading && slicer.driveEntries.length === 0 ? (
+                <div style={{ padding: "18px 8px", textAlign: "center", color: theme.panel.mutedText, fontSize: "13px" }}>Loading Drive…</div>
+              ) : slicer.driveEntries.length === 0 ? (
+                <div style={{ padding: "18px 8px", textAlign: "center", color: theme.panel.mutedText, fontSize: "13px" }}>This folder is empty.</div>
+              ) : slicer.driveEntries.map((entry) => {
+                const isActive = entry.kind === "project" && entry.id === slicer.activeDriveProjectId;
+                return (
+                  <article key={entry.id} style={{ position: "relative", height: `${PROJECT_ROW_HEIGHT_PX}px`, minHeight: `${PROJECT_ROW_HEIGHT_PX}px`, display: "grid", gridTemplateColumns: "minmax(0, 1fr) 30px", alignItems: "stretch", overflow: "hidden", border: `1px solid ${isActive ? theme.control.selectedBorder : theme.control.border}`, borderRadius: "0 6px 6px 0", background: isActive ? theme.control.selectedBackground : theme.control.background }}>
+                    <button type="button" title={`${entry.kind === "folder" ? "Open folder" : "Open project"} ${entry.name}`} onClick={() => void (entry.kind === "folder" ? slicer.handleOpenDriveFolder(entry) : slicer.handleOpenDriveProject(entry))} style={{ minWidth: 0, display: "grid", gridTemplateColumns: "44px minmax(0, 1fr)", alignItems: "center", padding: 0, border: 0, background: "transparent", color: theme.panel.text, textAlign: "left", cursor: "pointer" }}>
+                      <span aria-hidden="true" style={{ textAlign: "center", fontSize: "22px" }}>{entry.kind === "folder" ? "📁" : "🗺️"}</span>
+                      <span style={{ minWidth: 0, padding: "0 8px 0 0" }}>
+                        <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700, fontSize: "13px" }}>{entry.name}</span>
+                        <span style={{ display: "block", marginTop: "3px", color: theme.panel.mutedText, fontSize: "10px" }}>{entry.kind === "folder" ? "Folder" : formatSavedAt(entry.modifiedTime)}</span>
+                      </span>
+                    </button>
+                    <ProjectMenu name={entry.name}>
+                      {(close) => <>
+                        <button type="button" onClick={() => { close(); void (entry.kind === "folder" ? slicer.handleOpenDriveFolder(entry) : slicer.handleOpenDriveProject(entry)); }} style={{ padding: "6px 8px", border: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>Open</button>
+                        <button type="button" onClick={() => { close(); const name = window.prompt(`${entry.kind === "folder" ? "Folder" : "Project"} name`, entry.name); if (name) void slicer.handleRenameDriveEntry(entry, name); }} style={{ padding: "6px 8px", border: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>Rename</button>
+                        <button type="button" onClick={() => { close(); if (window.confirm(`Move “${entry.name}” to Google Drive Trash?`)) void slicer.handleDeleteDriveEntry(entry); }} style={{ padding: "6px 8px", border: 0, borderTop: `1px solid ${theme.control.border}`, background: "transparent", color: "hsl(5 70% 35%)", textAlign: "left", cursor: "pointer" }}>Trash</button>
+                      </>}
+                    </ProjectMenu>
+                  </article>
+                );
+              })}
+            </>
+          )
+        ) : slicer.localProjects.length === 0 ? (
           <div style={{ padding: "18px 8px", textAlign: "center", color: theme.panel.mutedText, fontSize: "13px" }}>
             No locally saved projects yet.
           </div>
